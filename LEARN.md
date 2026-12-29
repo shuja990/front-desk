@@ -92,6 +92,9 @@ MCP is a standard plug for AI tools.
 
 - **In:** connect a tool server under **Data**, and tick what customers may use.
 - **Out:** `frontdesk/connector.py` lets an owner ask Claude "Who is booked tomorrow?"
+- **Good tools explain themselves.** Each one says if it only looks or also changes things, and when it
+  fails it says why ("This customer has not agreed to be called"), so the AI can tell the owner.
+- **Try:** connect it to Claude and ask "What did callers want today?"
 - **Interview:** *What is the risk?* Any customer can trigger a connected tool by chatting. That is why
   nothing is allowed until the owner ticks it.
 
@@ -101,7 +104,7 @@ An eval is an exam for the AI: made-up customers with known right answers.
 
 - **Where:** `evals/cases.py`. Run `python -m evals.run`.
 - **Try:** delete a line from the rules in `context.py`, run it with a real model, and see what drops.
-- **Interview:** *Is 50 of 50 good?* Not by itself. I changed the rules after seeing the mistakes, so I
+- **Interview:** *Is a perfect score good?* Not by itself. I changed the rules after seeing the mistakes, so I
   also chat with it by hand and add a case for each new mistake.
 - **A true story:** the AI passed 48 of 48, then in a hand test it offered a visit the clinic never
   mentioned, and took back a true sentence about the booking. It could not see what its tool had said one
@@ -114,3 +117,27 @@ Tracing records each step with its time and cost, so you can see *why* the AI sa
 - **Where:** `frontdesk/tracing.py`, and the **Activity** page
 - **Try:** make a free Langfuse account and put its two keys in `.env`.
 - **Interview:** *What about privacy?* Customer messages are left out unless you turn them on.
+
+## 11. Voice
+
+A voice agent is the same agent with ears and a mouth. There are three steps:
+
+> **Hear** (speech to words) → **Think** (the agent you already know) → **Speak** (words to speech)
+
+There are also models that go straight from sound to sound. They feel quicker, but the words are never
+written down first, so nothing can check them. Here every reply passes the guardrails *before* it is spoken.
+
+| Problem on a call | What this project does |
+|---|---|
+| Silence feels broken | After about 3 seconds of thinking it says "One moment." |
+| When has the caller finished? | In the browser, 0.9 seconds of quiet means "your turn" |
+| Callers talk over it | It stops at once, and the AI is told how much the caller heard |
+| "PMT74J" sounds like noise | `spoken()` turns it into "P, M, T, 7, 4, J" |
+| Nobody is there | It asks twice, then hangs up, because each minute costs money |
+| The good voice fails | It falls back to a plainer one, so the call still works |
+
+- **Where:** `frontdesk/voice.py` and `web/talk.js` for the browser, `frontdesk/phone.py` for the phone
+- **Try:** press **Talk**, and interrupt it. Then change `PAUSE` in `talk.js` to 400 and feel how it
+  starts cutting you off.
+- **Interview:** *Why is a phone call harder than a chat?* A chat can take four seconds. On a call that
+  is a long silence. You also cannot show a list or a link, and you hear numbers wrong.

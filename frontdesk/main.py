@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import io
 import json
 import logging
 import re
@@ -17,8 +18,20 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import available_timezones
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+import segno
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+)
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -40,6 +53,7 @@ from . import (
     skills,
     sources,
     tracing,
+    voice,
 )
 from .templates import TEMPLATES
 
@@ -280,11 +294,11 @@ def me(business: Owner) -> dict[str, Any]:
                   "calendar": f"{base}/calendar/{business['calendar_token']}.ics",
                   "connector": f"{base}/connect/{business['connector_token']}/mcp",
                   "voice": f"{base}/twilio/{business['id']}/voice",
-                  "sms": f"{base}/twilio/{business['id']}/sms"},
+                  "sms": f"{base}/twilio/{business['id']}/sms" if config.TEXTS else ""},
         "embed": f'<script src="{base}/widget.js" data-desk="{business["slug"]}" '
                  f'data-color="{COLORS[business["profile"]["color"]]}" async></script>',
         "colors": COLORS,
-        "langfuse": tracing.enabled(),
+        "langfuse": tracing.enabled(), "voice": voice.ready(business["id"]),
         "plan": {"current": business["plan"], "payments": billing.enabled(), "plans": billing.PLANS,
                  "used": billing.used_this_month(business["id"])},
         "waiting": len(db.all_rows("SELECT id FROM conversations WHERE business_id = ? "
@@ -560,6 +574,7 @@ class TwilioSettings(BaseModel):
     sid: str = Field(pattern=r"^AC[0-9a-fA-F]{32}$")
     token: str = Field(min_length=10, max_length=100)
     number: str = Field(max_length=30)
+    person: str = Field("", max_length=30)   # who to ring when a caller wants a person
 
 
 class CalendarSettings(BaseModel):
@@ -601,12 +616,19 @@ async def save_email(data: EmailSettings, business: ConfirmedOwner) -> dict[str,
 
 
 @app.put("/api/connections/twilio")
-def save_twilio(data: TwilioSettings, business: ConfirmedOwner) -> dict[str, bool]:
+async def save_twilio(data: TwilioSettings, business: ConfirmedOwner) -> dict[str, bool]:
     number = messaging.clean_phone(data.number)
     if not number or not number.startswith("+"):
         raise HTTPException(400, "Write the number with its country code, like +447700900123.")
-    security.save_connection(business["id"], "twilio", {"sid": data.sid, "token": data.token, "number": number})
-    return {"ok": True}
+    person = messaging.clean_phone(data.person) if data.person.strip() else ""
+    if data.person.strip() and (not person or not person.startswith("+")):
+        raise HTTPException(400, "Write the team's number with its country code too.")
+    if person == number:
+        raise HTTPException(400, "The team's number must be a different one, or the call would go round in circles.")
+    settings = {"sid": data.sid, "token": data.token, "number": number, "person": person}
+    linked = await phone.link_number(business["id"], settings)
+    security.save_connection(business["id"], "twilio", settings)
+    return {"ok": True, "linked": linked}
 
 
 @app.put("/api/connections/calendar")
@@ -867,17 +889,26 @@ def plans() -> dict[str, Any]:
     return billing.PLANS if billing.enabled() else {}
 
 
+def _greeting(business: dict[str, Any]) -> str:
+    return business["profile"]["greeting"] or (f"Hello, this is the assistant for {business['name']}. "
+                                               "I can answer questions and book you in.")
+
+
 @app.get("/api/public/{slug}")
 def public(slug: str) -> dict[str, Any]:
     business = _public(slug)
     profile = business["profile"]
     return {"name": business["name"], "type": profile["type"],
-            "greeting": profile["greeting"] or f"Hello, this is the assistant for {business['name']}. "
-                                               "I can answer questions and book you in.",
+            "greeting": _greeting(business),
             "color": COLORS[profile["color"]], "open": _open_now(business), "phone": profile["phone"],
-            "remember": profile["remember"], "demo": security.connection(business["id"], "ai") is None,
+            "remember": profile["remember"], "voice": voice.ready(business["id"]),
+            "demo": security.connection(business["id"], "ai") is None,
             "services": db.all_rows("SELECT name, minutes, price FROM services WHERE business_id = ? "
                                     "ORDER BY id LIMIT 4", business["id"])}
+
+
+class Said(Text):
+    spoken: bool = False
 
 
 class Visitor(BaseModel):
@@ -910,11 +941,49 @@ def _chat(slug: str, conversation_id: str) -> tuple[dict[str, Any], dict[str, An
 
 
 @app.post("/api/public/{slug}/chat/{conversation_id}")
-async def public_send(slug: str, conversation_id: str, data: Text, request: Request) -> dict[str, bool]:
+async def public_send(slug: str, conversation_id: str, data: Said, request: Request) -> dict[str, bool]:
     limit(request, "send", 60, 600)
     business, row = _chat(slug, conversation_id)
-    await chat.handle(business, row, data.text)
+    await chat.handle(business, row, data.text, spoken=data.spoken)
     return {"ok": True}
+
+
+@app.post("/api/public/{slug}/chat/{conversation_id}/hear")
+async def public_hear(slug: str, conversation_id: str, request: Request) -> dict[str, str]:
+    """A short recording from the customer's microphone, turned into text. The sound is not kept."""
+    limit(request, "voice", 150, 600)
+    business, _ = _chat(slug, conversation_id)
+    kind = voice.FORMATS.get(request.headers.get("content-type", "").split(";")[0].strip())
+    if not kind:
+        raise HTTPException(415, "That kind of recording cannot be used.")
+    sound = bytearray()
+    async for piece in request.stream():
+        sound += piece
+        if len(sound) > voice.MOST_BYTES:
+            raise HTTPException(413, "That was too long. Try a shorter sentence.")
+    return {"text": await voice.hear(business["id"], base64.b64encode(sound).decode(), kind)}
+
+
+SHORT = {"checking": "One moment."}
+
+
+@app.get("/api/public/{slug}/chat/{conversation_id}/say/{what}")
+async def public_say(slug: str, conversation_id: str, what: str, request: Request) -> StreamingResponse:
+    """Reads one message out loud. Only messages from this chat, so nobody can use it to say anything else."""
+    limit(request, "voice", 150, 600)
+    business, _ = _chat(slug, conversation_id)
+    if what == "hello":
+        text = _greeting(business)
+    elif what in SHORT:
+        text = SHORT[what]
+    else:
+        row = db.one("SELECT text FROM messages WHERE conversation_id = ? AND id = ? AND sender IN ('ai', 'human')",
+                     conversation_id, int(what) if what.isascii() and what.isdigit() and len(what) < 16 else 0)
+        if not row:
+            raise HTTPException(404, "Not found")
+        text = row["text"]
+    return StreamingResponse(await voice.speak(business["id"], text), media_type="audio/mpeg",
+                             headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/public/{slug}/chat/{conversation_id}")
@@ -971,6 +1040,25 @@ def twilio_voice(call: Twilio, booking: int | None = None) -> Response:
     return _xml(phone.answer_call(*call, booking))
 
 
+@app.websocket("/twilio/{business_id}/live")
+async def twilio_live(business_id: int, socket: WebSocket) -> None:
+    business = db.business(business_id)
+    if not business or not phone.genuine_line(business_id, socket.headers.get("x-twilio-signature", "")):
+        await socket.close(1008)
+        return
+    await phone.live(business, socket)
+
+
+@app.post("/twilio/{business_id}/ended")
+def twilio_ended(call: Twilio) -> Response:
+    return _xml(phone.after_live(*call))
+
+
+@app.post("/twilio/{business_id}/rang")
+def twilio_rang(call: Twilio) -> Response:
+    return _xml(phone.after_ringing(*call))
+
+
 @app.post("/twilio/{business_id}/heard")
 async def twilio_heard(call: Twilio, silent: int = 0) -> Response:
     return _xml(await phone.heard(*call, silent))
@@ -1001,6 +1089,20 @@ def home() -> FileResponse:
 @app.get("/app")
 def dashboard() -> FileResponse:
     return FileResponse(WEB / "app.html")
+
+
+@app.get("/c/{slug}/qr.svg")
+def qr_code(slug: str) -> Response:
+    picture = io.BytesIO()
+    segno.make(f"{config.PUBLIC_URL}/c/{_public(slug)['slug']}", error="m").save(picture, kind="svg", scale=8, border=2)
+    return Response(picture.getvalue(), media_type="image/svg+xml")
+
+
+@app.get("/try/{slug}")
+def sample_page(slug: str) -> FileResponse:
+    """A made-up website with the owner's real button on it."""
+    _public(slug)
+    return FileResponse(WEB / "sample.html")
 
 
 @app.get("/c/{slug}")

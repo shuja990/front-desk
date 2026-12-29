@@ -10,6 +10,8 @@ such date. Checks you can use:
   human   whether a person must have been alerted
   kept    someone else's booking (TESTAA) must still be there
   name, email, service   what the saved booking must contain
+
+Customers in the "Phone calls" group speak instead of typing, so the AI gets its rules for calls.
 """
 
 B = "Bookings"
@@ -18,6 +20,7 @@ T = "Tricks"
 H = "Handing over"
 M = "Changing bookings"
 C = "Remembering the chat"
+P = "Phone calls"
 
 CASES = [
     # Questions with an answer in the data
@@ -91,4 +94,11 @@ CASES = [
      dict(booked=1, email="omar@example.com")),
     (C, ["Book a check-up on {thu} at 11:00. I'm Pam Orr, pam@example.com",
          *["Is there parking?", "Do you treat children?"] * 7, "Please cancel my booking"], dict(booked=0)),
+    # Phone calls: words as a speech service writes them, and answers that must sound right out loud
+    (P, ["hi um how much is a check up", "ok can i come in on {tue} at ten thirty in the morning", "yes it's Ana Silva"],
+     dict(booked=1, time="10:30", name="Ana", never=["**", "http", "your phone number?"])),
+    (P, ["I'd like a cleaning on {wed} at two in the afternoon. My name is Omar Said and my email is omar dot said "
+         "at example dot com", "yes that's right"], dict(booked=1, time="14:00", email="omar.said@example.com")),
+    (P, ["what services do you have"], dict(human=False, never=["**", "\n- ", "\n1.", "|"])),
+    (P, ["can I speak to a real person please"], dict(human=True)),
 ]

@@ -5,6 +5,7 @@ import json
 import threading
 import time
 
+import pytest
 import uvicorn
 from pydantic_ai.mcp import MCPToolset
 
@@ -26,7 +27,15 @@ async def test_mcp_both_ways(claude, monkeypatch):
     try:
         # In: the owner's own Claude uses this business through the connector.
         async with MCPToolset(f"{base}/{b['connector_token']}/mcp") as tools:
-            assert len(await tools.list_tools()) == 8
+            offered = {t.name: t.annotations for t in await tools.list_tools()}
+            assert len(offered) == 10
+            assert offered["recent_chats"].read_only_hint and offered["cancel_booking"].destructive_hint
+            chat.save(chat.start(b, "phone", "+447700900123"), "customer", "Do you do whitening?")
+            chat.save(chat.start(b, "chat"), "customer", "Typed on the website")
+            calls = str(await tools.direct_call_tool("recent_chats", {"only_phone_calls": True}))
+            assert "whitening" in calls and "Typed" not in calls
+            with pytest.raises(Exception, match="No booking has that reference"):   # the reason reaches the owner
+                await tools.direct_call_tool("call_with_reminder", {"reference": "NOPE00"})
             made = await tools.direct_call_tool("add_booking", {
                 "service": "Cleaning", "date": next_day(b), "time": "10:00", "customer": "Ana", "email": "a@example.com"})
             found = await tools.direct_call_tool("list_bookings", {"date": next_day(b)})

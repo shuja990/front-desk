@@ -20,6 +20,11 @@ SAYS_CANCELLED = re.compile(
     r"|\b(?:booking|appointment) (?:is|has been) (?:now )?cancell?ed\b", re.I)
 
 
+def squash(text: str) -> str:
+    """"sam dot carter at example dot com" and "sam.carter@example.com" both become "samcarterexamplecom"."""
+    return re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:dot|at|dash|hyphen|underscore)\b", " ", text.lower()))
+
+
 def _value(text: str) -> float:
     return float(text.replace(",", ""))
 
@@ -39,6 +44,7 @@ class Facts:
         profile = business["profile"]
         self.prices: set[float] = set()
         self.emails: set[str] = set()
+        self.heard = ""          # what a customer said out loud, squashed. An email sounds different to how it looks
         for item in services:
             self.prices |= numbers_in(item["price"])
             self.add(item["description"])
@@ -71,7 +77,9 @@ def problem(reply: str, facts: Facts, booked: bool, cancelled: bool) -> tuple[st
             f"You mentioned an amount ({listed}) that is not in the business information. Only state "
             "prices exactly as written there. Do not add prices up or repeat a wrong price. If the "
             "price is not known, say so and offer to ask a member of the team.")
-    if {e.lower() for e in EMAIL.findall(plain)} - facts.emails:
+    unknown_emails = {e.lower() for e in EMAIL.findall(plain)} - facts.emails
+    # Spoken letters are easy to mishear, so the AI may correct the part before the @, but not after it.
+    if any(not facts.heard or squash(e.split("@")[1]) not in facts.heard for e in unknown_emails):
         return "unknown email address", "You mentioned an email address that nobody gave you. Leave it out."
     if SAYS_BOOKED.search(plain) and not booked:
         return "said booked, but it was not", (

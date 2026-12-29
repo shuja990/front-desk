@@ -7,6 +7,9 @@ on the phone.
 **Status:** the code for all eight steps is written. README.md lists what has
 only been tested with stand-ins and still needs a try with real accounts.
 
+> **Changed since this plan:** text messages are switched off, because US businesses must register before
+> they can send them. Customers can type, talk in the browser, or ring a phone number.
+
 ## How it works
 
 ```

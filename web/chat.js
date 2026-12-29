@@ -1,3 +1,4 @@
+import { builtIn, canBuiltIn, canNatural, natural } from "./talk.js";
 import { api, face, h, icon, toast } from "./ui.js";
 
 const slug = location.pathname.split("/")[2];
@@ -70,7 +71,14 @@ async function read() {
   return fresh.filter((m) => m.sender === "ai" || m.sender === "human");
 }
 
-async function send(text) {
+async function begin() {
+  if (!chatId) {
+    chatId = (await api("POST", `${base}/start`, { visitor: visitor() })).id;
+    store.set("chat", chatId);
+  }
+}
+
+async function send(text, spoken = false) {
   if (waiting) return [];
   waiting = true;
   $("ideas").replaceChildren();
@@ -81,11 +89,8 @@ async function send(text) {
   $("talk").append(dots);
   down();
   try {
-    if (!chatId) {
-      chatId = (await api("POST", `${base}/start`, { visitor: visitor() })).id;
-      store.set("chat", chatId);
-    }
-    await api("POST", `${base}/chat/${chatId}`, { text });
+    await begin();
+    await api("POST", `${base}/chat/${chatId}`, { text, spoken });
     dots.remove();
     return await read();
   } catch (error) {
@@ -115,66 +120,62 @@ $("form").addEventListener("submit", (event) => {
   send(text);
 });
 
-// Talking instead of typing. The browser turns speech into text, the same AI answers, and the
-// browser reads the answer out loud.
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let onCall = false;
-let ear;
+// Talking instead of typing. See talk.js.
+let call = null;
+const SAYS = { starting: "Connecting", listening: "Listening. Go ahead.", thinking: "Thinking", speaking: "Speaking" };
 
-function listen() {
-  if (!onCall) return;
-  $("oncall").classList.add("listening");
-  $("callstate").textContent = "Listening. Go ahead.";
-  ear = new Recognition();
-  ear.lang = navigator.language;
-  let heard = "";
-  ear.onresult = (event) => { heard = event.results[0][0].transcript; };
-  ear.onerror = (event) => {
-    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-      toast("Allow the microphone to talk, or type instead.");
-      hangUp();
-    } else if (event.error === "network" || event.error === "audio-capture") {
-      toast("Your browser could not listen. You can type instead.");
-      hangUp();
-    }
-  };
-  ear.onend = async () => {
-    $("oncall").classList.remove("listening");
-    if (!onCall) return;
-    if (!heard) return void setTimeout(listen, 300);
-    $("callstate").textContent = "Thinking";
-    const replies = await send(heard);
-    if (replies.length) speak(replies.map((r) => r.text).join(" "));
-    else listen();
-  };
-  ear.start();
-}
+const how = (own) => ({
+  hello: $("talk").querySelector(".say:not(.me)")?.textContent ?? "Hello, how can I help?",
+  hear: async (sound) => {
+    const reply = await fetch(`${base}/chat/${chatId}/hear`, { method: "POST", body: sound, headers: { "content-type": sound.type } });
+    const data = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(data.detail || "Your voice could not be heard.");
+    return data.text;
+  },
+  send: (words) => send(words, true),
+  address: (what) => `${base}/chat/${chatId}/say/${what}`,
+  level: (value) => $("oncall").style.setProperty("--level", value.toFixed(2)),
+  state: (name) => {
+    $("oncall").classList.toggle("listening", name === "listening");
+    $("callstate").textContent = own && name === "speaking" ? "Speaking. You can talk over me." : SAYS[name];
+  },
+  over: (reason) => {
+    hangUp();
+    if (reason === "quiet") toast("The call ended because it was quiet.");
+    else if (reason.name === "NotAllowedError") toast("Allow the microphone to talk, or type instead.");
+    else if (reason.name === "NotFoundError") toast("No microphone was found. You can type instead.");
+    else if (own && canBuiltIn) {
+      toast("The natural voice is not working, so this is your browser's own voice.");
+      ring(false);
+    } else toast(`${reason.message || "Talking is not working."} You can type instead.`);
+  },
+});
 
-function speak(text) {
-  if (!onCall) return;
-  $("callstate").textContent = "Speaking";
-  const voice = new SpeechSynthesisUtterance(text);
-  voice.lang = navigator.language;
-  voice.onend = voice.onerror = listen;
-  speechSynthesis.speak(voice);
+async function ring(own) {
+  $("oncall").hidden = false;
+  $("form").hidden = true;
+  const options = how(own);
+  call = own ? natural(options) : builtIn(options);
+  try {
+    if (own) await begin();
+    await call.start();
+  } catch (error) {
+    call?.stop();
+    options.over(error);
+  }
 }
 
 function hangUp() {
-  onCall = false;
-  ear?.abort();
-  speechSynthesis.cancel();
+  call?.stop();
+  call = null;
   $("oncall").hidden = true;
   $("form").hidden = false;
 }
 
-$("call").addEventListener("click", () => {
-  if (onCall) return;
-  onCall = true;
-  $("oncall").hidden = false;
-  $("form").hidden = true;
-  speak($("talk").querySelector(".say:not(.me)")?.textContent ?? "Hello, how can I help?");
-});
+$("call").addEventListener("click", () => { if (!call) ring(info.voice && canNatural); });
 $("hangup").addEventListener("click", hangUp);
+// The website button tells us when its window is closed, so the microphone does not stay on.
+addEventListener("message", (event) => { if (event.source === parent && event.data === "frontdesk:closed") hangUp(); });
 
 const info = await api("GET", base).catch((error) => { toast(error.message); return null; });
 if (info) {
@@ -192,7 +193,7 @@ if (info) {
       h("button", { type: "button", onclick: () => send(text) }, text)));
   }
   document.fonts.ready.then(down);
-  $("call").hidden = !(Recognition && window.speechSynthesis);
+  $("call").hidden = !((info.voice && canNatural) || canBuiltIn);
   $("note").replaceChildren("You are talking to an AI. It can make mistakes. ");
   if (info.remember) {
     $("note").append("It may remember your preferences. ", h("a", {
@@ -207,5 +208,5 @@ if (info) {
       },
     }, "Forget me"));
   }
-  setInterval(() => { if (!waiting && chatId && !document.hidden) read().catch(() => {}); }, 4000);
+  setInterval(() => { if (!waiting && chatId && (call || !document.hidden)) read().then((fresh) => { if (fresh.length) call?.tell(fresh); }).catch(() => {}); }, 4000);
 }

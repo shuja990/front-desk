@@ -28,6 +28,10 @@ PUBLIC_URL = (os.environ.get("PUBLIC_URL") or "http://localhost:8000").rstrip("/
 # they must not be able to reach private machines, so this stays off unless you self host.
 ALLOW_PRIVATE_NETWORK = os.environ.get("ALLOW_PRIVATE_NETWORK") == "1"
 
+# Texts are off by default. In the US every business has to register before it may text customers
+# (this is called A2P 10DLC), and texts from numbers that did not are blocked or cost extra.
+TEXTS = os.environ.get("TEXTS") == "1"
+
 LANGFUSE_HOST = (os.environ.get("LANGFUSE_HOST") or "https://cloud.langfuse.com").rstrip("/")
 LANGFUSE_PUBLIC_KEY = os.environ.get("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.environ.get("LANGFUSE_SECRET_KEY", "")

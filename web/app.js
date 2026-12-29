@@ -3,13 +3,15 @@ import { api, busy, face, h, icon, toast } from "./ui.js";
 import { activity, customers, plan } from "./pages-activity.js";
 import { chats, today } from "./pages-daily.js";
 import { business, connections, data, skills } from "./pages-setup.js";
+import { share } from "./pages-share.js";
 
 // Each page: address, name, icon, what draws it. On a phone, the ones marked "extra" sit behind More.
 const GROUPS = [
   ["Every day", [["today", "Today", "calendar-days", today], ["chats", "Chats", "messages-square", chats],
     ["customers", "Customers", "users", customers]]],
   ["Teach your AI", [["business", "My business", "store", business, "extra"], ["skills", "Skills", "graduation-cap", skills, "extra"],
-    ["data", "Data", "database", data, "extra"], ["connections", "Connections", "plug", connections, "extra"]]],
+    ["data", "Data", "database", data, "extra"]]],
+  ["Open the doors", [["share", "Share", "globe", share, "extra"], ["connections", "Connections", "plug", connections, "extra"]]],
   ["Look back", [["activity", "Activity", "activity", activity], ["plan", "Plan", "gem", plan, "extra"]]],
 ];
 const PAGES = GROUPS.flatMap(([, pages]) => pages);
@@ -41,7 +43,7 @@ function menu(me, current) {
       h("button", { class: "plain square", type: "button", "aria-label": "Log out", title: "Log out", onclick: logOut }, icon("log-out"))));
 }
 
-const confirmNote = (me) => h("div", { class: "note" }, icon("mail"), h("p", { class: "grow" }, `Please confirm your email. We sent a link to ${me.email}. Until then you cannot connect email or texts.`),
+const confirmNote = (me) => h("div", { class: "note" }, icon("mail"), h("p", { class: "grow" }, `Please confirm your email. We sent a link to ${me.email}. Until then you cannot connect email or a phone number.`),
   h("button", { type: "button", onclick: (event) => busy(event.currentTarget, async () => { await api("POST", "/api/confirm/send"); toast("Sent. Check your email."); }) }, "Send it again"));
 
 async function show() {

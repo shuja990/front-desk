@@ -66,7 +66,7 @@ export async function activity({ me, body, heading }) {
       runs.length ? brief(runs.map((r) => { const [name, tone, picture] = OUTCOME[r.outcome] ?? [r.outcome, "", "bot"]; return h("details", {}, h("summary", {}, badge(picture),
         h("div", { class: "grow" }, h("div", {}, h("b", {}, words(r.label))), h("small", {}, `${ago(r.created_at)}, ${(r.ms / 1000).toFixed(1)} s, ${r.model}`)), h("span", { class: `tag ${tone}` }, name), icon("chevron-down")),
       h("div", {}, trail(r), h("p", { style: { marginTop: "14px" } }, h("a", { href: `#chats/${r.conversation_id}` }, "Open the chat")))); })) : h("p", { class: "muted" }, "Nothing yet.")),
-      h("section", { class: "card stack" }, h("h2", {}, "Emails and texts"), outbox.length ? h("div", { class: "scroll" }, h("table", {},
+      h("section", { class: "card stack" }, h("h2", {}, me.links.sms ? "Emails and texts" : "Emails"), outbox.length ? h("div", { class: "scroll" }, h("table", {},
         h("thead", {}, h("tr", {}, ["To", "Message", "Status"].map((x) => h("th", {}, x)))),
         h("tbody", {}, outbox.slice(0, 12).map((m) => {
           const later = m.status === "waiting" && m.send_at > Date.now() / 1000 + 60;

@@ -38,6 +38,8 @@ log = logging.getLogger(__name__)
 MAX_MESSAGE = 2000
 SECONDS = 60
 NOTICE = "I've asked a member of the team to help. They'll reply here as soon as they can."
+RING_BACK = "I've asked a member of the team to help. They'll ring you back as soon as they can."
+TRANSFER = "I'll put you through to a person now."
 EMERGENCY = ("This sounds urgent. If anyone is in danger, call your local emergency number now. "
              "I've alerted the team as well.")
 
@@ -104,6 +106,10 @@ async def mcp_toolset(secret: dict[str, Any], record: Any = None) -> Any:
         headers=headers, follow_redirects=False, timeout=20))
 
 
+def _notice(channel: str, transfer: bool) -> str:
+    return TRANSFER if transfer else RING_BACK if channel == "phone" else NOTICE
+
+
 def _safe_ending(desk: Desk) -> str:
     """Used when the AI fails after it may already have booked. Says only what is true."""
     if desk.booked:
@@ -112,14 +118,20 @@ def _safe_ending(desk: Desk) -> str:
                 f"{booking.nice(desk.business, row['starts_at'])}. Your reference is {row['ref']}.")
     if desk.cancelled:
         return "Your booking is cancelled."
-    return NOTICE
+    return _notice(desk.channel, desk.transfer)
 
 
-async def handle(business: dict[str, Any], conversation: dict[str, Any], text: str) -> str | None:
-    """Returns the reply, or None when a human has taken over this chat."""
+async def handle(business: dict[str, Any], conversation: dict[str, Any], text: str, *, spoken: bool = False,
+                 note: str = "", transfer: bool = False, signals: set[str] | None = None) -> str | None:
+    """Returns the reply, or None when a human has taken over this chat.
+
+    spoken: the customer is talking, so the reply will be read out. note: something the AI should know
+    about this one message. transfer: a call can be passed to a person right now. When that should
+    happen, "person" is added to signals.
+    """
     lock = _locks.setdefault(conversation["id"], asyncio.Lock())
     async with lock:   # one message at a time per chat, so replies stay in order
-        reply = await _handle(business, conversation, text)
+        reply = await _handle(business, conversation, text, spoken, note, transfer, signals if signals is not None else set())
     _later(_tidy(business, conversation["id"]))
     return reply
 
@@ -138,7 +150,8 @@ async def _tidy(business: dict[str, Any], conversation_id: str) -> None:
         await memory.shorten(business, conversation_id)
 
 
-async def _handle(business: dict[str, Any], conversation: dict[str, Any], text: str) -> str | None:
+async def _handle(business: dict[str, Any], conversation: dict[str, Any], text: str, spoken: bool,
+                  note_for_ai: str, transfer: bool, signals: set[str]) -> str | None:
     text = text.strip()[:MAX_MESSAGE]
     conversation_id, channel = conversation["id"], conversation["channel"]
     conversation = db.one("SELECT * FROM conversations WHERE id = ?", conversation_id) or conversation
@@ -149,19 +162,22 @@ async def _handle(business: dict[str, Any], conversation: dict[str, Any], text: 
         return None
     if billing.over_limit(business):
         flag(conversation_id, "The monthly reply limit is used up")
-        save(conversation_id, "ai", NOTICE)
-        return NOTICE
+        signals.add("person")
+        save(conversation_id, "ai", _notice(channel, transfer))
+        return _notice(channel, transfer)
 
     services = db.all_rows("SELECT * FROM services WHERE business_id = ? ORDER BY id", business["id"])
     counted = db.one("SELECT COUNT(*) AS n FROM documents WHERE business_id = ?", business["id"])
     tables = [s for s in sources.for_business(business["id"]) if s["kind"] != "mcp" and s["allowed"]]
     desk = Desk(
         business=business, conversation_id=conversation_id, channel=channel, contact=conversation["contact"],
-        customer_key=conversation["customer_key"], tables=tables,
+        customer_key=conversation["customer_key"], tables=tables, transfer=transfer,
         facts=guardrails.Facts(business, services, [m["text"] for m in before if m["sender"] != "customer"]))
     # Emails are only checked against facts, so the customer's own address is fine to repeat.
     for said in [*(m["text"] for m in before), text]:
         desk.facts.emails |= {e.lower() for e in guardrails.EMAIL.findall(said)}
+    if spoken or channel == "phone":
+        desk.facts.heard = guardrails.squash(" ".join([*(m["text"] for m in before if m["sender"] == "customer"), text]))
 
     settings = security.connection(business["id"], "ai")
     began, used = time.monotonic(), []
@@ -187,7 +203,7 @@ async def _handle(business: dict[str, Any], conversation: dict[str, Any], text: 
                     if label == "complaint":
                         flag(conversation_id, "Complaint")
                     ready = context.build(business, services, tables, counted["n"] if counted else 0,
-                                          conversation, before, text, label)
+                                          conversation, before, text, label, spoken, note_for_ai)
                     desk.changing, sizes = ready.changing, ready.sizes
                     if guide := skills.for_label(business["id"], label):
                         desk.facts.add(guide["steps"])
@@ -220,6 +236,8 @@ async def _handle(business: dict[str, Any], conversation: dict[str, Any], text: 
             outcome = "handed over"
         elif outcome == "answered" and desk.booked:
             outcome = "booked"
+        if desk.asked_human or outcome in ("emergency", "problem"):
+            signals.add("person")
         note(label=label, outcome=outcome)
 
     # A person may have stepped in while the AI was thinking. Then the person wins.

@@ -38,6 +38,7 @@ footer { padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px)); disp
 .oncall .bell { width: 84px; height: 84px; border-radius: 50%; background: var(--bell); display: grid; place-items: center; color: #083a3f; }
 .oncall .bell .icon { width: 46px; height: 46px; }
 .oncall button { background: #fff; color: #a32620; border: 0; }
+.oncall .bell { transform: scale(calc(1 + var(--level, 0) * 0.22)); transition: transform 0.08s; }
 .oncall.listening .bell { animation: ring 1.6s infinite; }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 rgb(255 194 61 / 0.6); } 100% { box-shadow: 0 0 0 26px rgb(255 194 61 / 0); } }
-@media (max-width: 460px) { #call span { display: none; } #call { width: 44px; padding: 0; } .in { padding-inline: 14px; } }
+@media (max-width: 460px) { .in { padding-inline: 14px; } }

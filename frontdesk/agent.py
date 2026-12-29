@@ -31,6 +31,7 @@ class Desk:
     booked: list[dict[str, Any]] = field(default_factory=list)
     cancelled: bool = False
     asked_human: str = ""
+    transfer: bool = False   # on a call, and a person can be rung right now
     steps: list[dict[str, Any]] = field(default_factory=list)
 
     def step(self, name: str, detail: Any, ok: bool = True) -> None:
@@ -194,6 +195,10 @@ def ask_human(ctx: RunContext[Desk], reason: str) -> str:
     """
     ctx.deps.asked_human = reason[:200]
     ctx.deps.step("Asked a human", reason)
+    if ctx.deps.transfer:
+        return "The call is about to be passed to a person. Say so in one short sentence, and nothing else."
+    if ctx.deps.channel == "phone":
+        return "The team has been alerted. Tell the caller that a person will ring them back."
     return "The team has been alerted. Tell the customer that a person will get back to them."
 
 

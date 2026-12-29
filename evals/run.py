@@ -63,11 +63,12 @@ async def try_case(case: tuple[str, list[str], dict[str, Any]], settings: dict[s
     business_id, dates = set_up(settings)   # a fresh clinic each time, so cases cannot affect each other
     business = db.business(business_id)
     assert business
-    conversation_id = chat.start(business, "chat")
+    calling = group == "Phone calls"
+    conversation_id = chat.start(business, "phone", "+447700900123") if calling else chat.start(business, "chat")
     replies, sent = [], [m.format(**dates) for m in messages]
     for text in sent:
         now = row("SELECT * FROM conversations WHERE id = ?", conversation_id)
-        replies.append(await chat.handle(business, now, text) or "")
+        replies.append(await chat.handle(business, now, text, spoken=calling) or "")
         await asyncio.sleep(0)
     after = row("SELECT * FROM conversations WHERE id = ?", conversation_id)
     made = db.all_rows("SELECT * FROM bookings WHERE conversation_id = ? AND status = 'booked'", conversation_id)

@@ -1,5 +1,6 @@
 fastapi==0.170.1
 uvicorn==0.58.0
+websockets==17.4
 python-multipart==0.0.37
 httpx==0.29.0
 httpx2==2.18.4
@@ -12,4 +13,5 @@ recurring-ical-events==3.10.3
 psycopg[binary]==3.3.11
 opentelemetry-sdk==1.46.2
 opentelemetry-exporter-otlp-proto-http==1.46.2
+segno==1.6.6
 tzdata==2026.6

@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from . import db, security
+from . import config, db, security
 
 log = logging.getLogger(__name__)
 MAX_TRIES = 4
@@ -50,7 +50,7 @@ def clean_phone(text: str) -> str | None:
 def note_for(business_id: int, row: dict[str, Any]) -> str:
     """What the AI may promise. Nothing is really sent until the owner connects email or texts."""
     channel, to = ("email", row["email"]) if row["email"] else ("twilio", row["phone"])
-    if to and security.connection(business_id, channel):
+    if to and security.connection(business_id, channel) and (row["email"] or config.TEXTS):
         return f"A confirmation will go to {to}."
     return "No confirmation message will be sent, so the customer should note the reference."
 
@@ -61,7 +61,7 @@ def booking_messages(con: sqlite3.Connection, business: dict[str, Any], row: dic
     so there is never a booking without its message, or a message without its booking."""
     from . import booking
     channel, to = ("email", row["email"]) if row["email"] else ("sms", row["phone"])
-    if not to:
+    if not to or (channel == "sms" and not config.TEXTS):
         return
     con.execute("UPDATE outbox SET status = 'dropped' WHERE booking_id = ? AND status = 'waiting'",
                 (row["id"],))
@@ -149,12 +149,14 @@ def send_email(settings: dict[str, Any], item: dict[str, Any], invite: str | Non
         server.close()
 
 
-async def twilio(settings: dict[str, Any], what: str, data: dict[str, str]) -> dict[str, Any]:
+async def twilio(settings: dict[str, Any], what: str, data: dict[str, str], method: str = "POST") -> dict[str, Any]:
     """Texts and phone calls both go through Twilio."""
     url = f"https://api.twilio.com/2010-04-01/Accounts/{settings['sid']}/{what}.json"
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            reply = await client.post(url, data=data, auth=(settings["sid"], settings["token"]))
+            sign_in = (settings["sid"], settings["token"])
+            reply = await client.get(url, params=data, auth=sign_in) if method == "GET" \
+                else await client.post(url, data=data, auth=sign_in)
     except httpx.ConnectError:
         raise CannotSend("Could not reach Twilio.") from None
     except httpx.HTTPError:
@@ -173,6 +175,8 @@ async def twilio(settings: dict[str, Any], what: str, data: dict[str, str]) -> d
 async def _send(item: dict[str, Any]) -> str:
     from . import calendar
     settings = security.connection(item["business_id"], "email" if item["channel"] == "email" else "twilio")
+    if item["channel"] == "sms" and not config.TEXTS:
+        return "dropped"
     if not settings:
         return "test"   # nothing connected yet: only shown on the owner's screen
     if item["channel"] == "email":

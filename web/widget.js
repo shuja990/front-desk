@@ -19,7 +19,7 @@
     font: "600 16px system-ui, sans-serif", cursor: "pointer", boxShadow: "0 8px 28px rgb(6 40 44 / 0.32)",
   });
   frame.title = "Chat";
-  frame.allow = "microphone";
+  frame.allow = "microphone; autoplay";
   Object.assign(frame.style, {
     position: "fixed", right: "20px", bottom: "90px", zIndex: 2147483000, border: 0,
     width: "min(410px, calc(100vw - 40px))", height: "min(660px, calc(100vh - 116px))",
@@ -30,6 +30,7 @@
     const open = frame.style.display === "none";
     frame.style.display = open ? "block" : "none";
     draw(open);
+    if (!open) frame.contentWindow?.postMessage("frontdesk:closed", origin);   // ends a call, so the microphone goes off
   });
   draw(false);
   document.body.append(frame, button);

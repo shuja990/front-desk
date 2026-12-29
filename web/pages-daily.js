@@ -26,7 +26,7 @@ function setup(me) {
   const steps = [
     [me.profile.about && me.services.length, "Your details and services", "business"],
     [me.connections.ai, "Connect an AI", "connections"],
-    [me.connections.email || me.connections.twilio, "Connect email or texts", "connections"],
+    [me.connections.email, "Connect email, so customers get a confirmation", "connections"],
   ];
   const done = steps.filter(([ok]) => ok).length;
   if (done === steps.length) return null;

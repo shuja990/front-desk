@@ -160,6 +160,12 @@ def create(business: dict[str, Any], *, service_name: str, day: str, clock: str,
     return saved
 
 
+def open_now(business: dict[str, Any]) -> bool:
+    now = local(business, db.now())
+    span = business["profile"]["hours"][now.weekday()]
+    return bool(span) and span[0] <= f"{now:%H:%M}" < span[1]
+
+
 def find(business_id: int, ref: str) -> dict[str, Any]:
     row = db.one("SELECT * FROM bookings WHERE business_id = ? AND ref = ?",
                  business_id, ref.strip().upper().replace("-", "").replace(" ", ""))

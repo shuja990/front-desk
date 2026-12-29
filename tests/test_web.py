@@ -210,3 +210,11 @@ def test_openrouter_login(owner, monkeypatch):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(sent[0]["code_verifier"].encode()).digest()).decode().rstrip("=")
     assert [challenge] == asked["code_challenge"]
     assert security.connection(1, "ai")["key"] == "sk-or-1"
+
+
+def test_ways_to_share_the_chat(owner):
+    code = owner.get("/c/bright-dental/qr.svg")
+    assert code.headers["content-type"] == "image/svg+xml" and code.content.count(b"<path") == 1
+    assert "made-up website" in owner.get("/try/bright-dental").text
+    assert owner.get("/try/nobody").status_code == owner.get("/c/nobody/qr.svg").status_code == 404
+    assert owner.get("/api/me").json()["links"]["sms"] == ""   # texting is off
