@@ -5,12 +5,15 @@ server never holds up a chat, and a failed message can be tried again.
 """
 
 import asyncio
+import base64
+import hashlib
 import logging
 import re
 import smtplib
 import sqlite3
 import ssl
 from email.message import EmailMessage
+from email.utils import quote
 from typing import Any
 
 import httpx
@@ -21,6 +24,7 @@ log = logging.getLogger(__name__)
 MAX_TRIES = 4
 REMIND_BEFORE = 24 * 3600
 SMTP_PORTS = {465, 587, 2525}
+RESEND = "smtp.resend.com"
 
 
 class CannotSend(Exception):
@@ -83,7 +87,39 @@ def booking_messages(con: sqlite3.Connection, business: dict[str, Any], row: dic
              first.rstrip("."), "\n".join([first, "", *details]), send_at, db.now()))
 
 
+def _by_resend(settings: dict[str, Any], item: dict[str, Any], invite: str | None) -> None:
+    """Resend can be reached like a normal web page. Many hosting companies block mail ports."""
+    message: dict[str, Any] = {"from": settings["from"], "to": [item["recipient"]],
+                               "subject": " ".join(item["subject"].split()), "text": item["body"]}
+    if invite:
+        message["attachments"] = [{"filename": "booking.ics", "content_type": "text/calendar",
+                                   "content": base64.b64encode(invite.encode()).decode()}]
+    headers = {"Authorization": f"Bearer {settings['password']}", "User-Agent": "front-desk"}
+    unsure: type[Exception] = Unsure
+    if item.get("dedupe"):
+        # Resend sends the same key only once a day, so trying again is safe even when we are unsure.
+        same = "\n".join([item["dedupe"], settings["from"], item["recipient"], item["body"]])
+        headers["Idempotency-Key"] = hashlib.sha256(same.encode()).hexdigest()
+        unsure = CannotSend
+    try:
+        reply = httpx.post("https://api.resend.com/emails", json=message, headers=headers, timeout=20)
+    except httpx.ConnectError:
+        raise CannotSend("Could not reach Resend.") from None
+    except httpx.HTTPError:
+        raise unsure("Resend did not answer in time.") from None
+    if reply.status_code >= 500:
+        raise unsure(f"Resend had a problem ({reply.status_code}).")
+    if reply.status_code >= 400:
+        try:
+            reason = reply.json().get("message", "")
+        except ValueError:
+            reason = ""
+        raise CannotSend(f"Resend said no: {reason or reply.status_code}")
+
+
 def send_email(settings: dict[str, Any], item: dict[str, Any], invite: str | None) -> None:
+    if settings["host"].strip().lower() == RESEND:
+        return _by_resend(settings, item, invite)
     mail = EmailMessage()
     mail["From"], mail["To"] = settings["from"], item["recipient"]
     mail["Subject"] = " ".join(item["subject"].split())
@@ -141,6 +177,10 @@ async def _send(item: dict[str, Any]) -> str:
         return "test"   # nothing connected yet: only shown on the owner's screen
     if item["channel"] == "email":
         await security.check_host(settings["host"], int(settings["port"]))
+        business = db.business(item["business_id"])
+        if business:   # so the customer sees "Bright Dental", not just an address
+            name = " ".join(business["name"].split())
+            settings = {**settings, "from": f'"{quote(name)}" <{settings["from"]}>'}
         invite = calendar.invite(item["booking_id"]) if item["booking_id"] else None
         await asyncio.to_thread(send_email, settings, item, invite)
     else:

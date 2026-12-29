@@ -83,11 +83,12 @@ The result appears on the **Activity** page.
 | Tried for real | Tried only with a stand-in |
 |---|---|
 | All pages, in a browser | Your own Claude, OpenAI or Google key (only OpenRouter was used) |
-| Real AI replies: Claude Haiku 5.5, through OpenRouter | Email, including the "new password" email |
+| Real AI replies: Claude Haiku 5.5, through OpenRouter | Email through Gmail or another mail server (only Resend was used) |
 | Bookings, including 20 people wanting one slot | Twilio texts and calls |
 | CSV, SQLite and PostgreSQL | A real microphone in the browser |
 | MCP in both directions | Stripe, the OpenRouter login, Google Calendar |
-| Demo mode, and the Docker image | Langfuse |
+| Emails, sent and delivered through Resend to its test inbox | Langfuse |
+| Demo mode, and the Docker image | |
 
 Claude Haiku 5.5 first scored 47 of 48. Its one mistake, and two more found by chatting with it, led to
 clearer rules and two new test customers. It now scores 50 of 50. That is a good sign, not a promise:
@@ -97,7 +98,8 @@ the rules were changed after seeing the mistakes, and answers vary from run to r
 
 1. Host it somewhere that keeps its disk, using the `Dockerfile`. Mount a disk at `/data`.
 2. Set `PUBLIC_URL` to your https address, and set `APP_SECRET`. See `.env.example`.
-3. Set `SMTP_HOST` and the lines under it, so the server can email "confirm your email" and "new
+3. Set `SMTP_HOST` and the lines under it (Gmail, Resend or any mail server; Resend needs
+   your own domain to reach other people), so the server can email "confirm your email" and "new
    password" links. Until an owner confirms, they cannot connect email or texts.
 4. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips` set to the proxy's
    address. Otherwise all visitors share one rate limit.

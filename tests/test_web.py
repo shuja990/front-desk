@@ -146,6 +146,12 @@ def test_the_chat_colour_must_be_a_known_one(owner):
     assert owner.get("/api/public/bright-dental").json()["color"] == "#7a2459"
 
 
+def test_a_line_break_in_the_name_is_removed(owner):
+    profile = owner.get("/api/me").json()["profile"]
+    owner.put("/api/business", json={"name": " Bright\r\n Dental ", "profile": profile})
+    assert owner.get("/api/me").json()["name"] == "Bright Dental"
+
+
 def test_hours_must_make_sense(owner):
     profile = owner.get("/api/me").json()["profile"]
     profile["hours"][0] = ["17:00", "09:00"]

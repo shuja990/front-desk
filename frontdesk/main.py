@@ -170,7 +170,7 @@ def sign_up(data: SignUp, request: Request, response: Response, after: Backgroun
     slug = base if not db.business_by("slug", base) else f"{base}-{secrets.token_hex(3)}"
     business_id = db.run(
         "INSERT INTO businesses (slug, email, password, name, profile, connector_token, calendar_token, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", slug, email, security.hash_password(data.password), data.name.strip(),
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", slug, email, security.hash_password(data.password), " ".join(data.name.split()),
         json.dumps(profile), db.new_token(), db.new_token(), db.now())
     for name, minutes, price, description in template["services"]:
         db.run("INSERT INTO services (business_id, name, minutes, price, description) VALUES (?, ?, ?, ?, ?)",
@@ -351,7 +351,7 @@ class Service(BaseModel):
 
 @app.put("/api/business")
 def save_business(data: Details, business: Owner) -> dict[str, bool]:
-    db.save_profile(business["id"], data.name.strip(), data.profile.model_dump())
+    db.save_profile(business["id"], " ".join(data.name.split()), data.profile.model_dump())
     return {"ok": True}
 
 
@@ -390,9 +390,9 @@ def save_skill(data: Skill, business: Owner) -> dict[str, bool]:
         raise HTTPException(400, "You can have up to 40 skills.")
     with db.transaction() as con:
         con.execute("DELETE FROM skills WHERE business_id = ? AND lower(name) = lower(?)",
-                    (business["id"], data.name.strip()))
+                    (business["id"], " ".join(data.name.split())))
         con.execute("INSERT INTO skills (business_id, name, when_to_use, steps) VALUES (?, ?, ?, ?)",
-                    (business["id"], data.name.strip(), data.when.strip(), data.steps.strip()))
+                    (business["id"], " ".join(data.name.split()), data.when.strip(), data.steps.strip()))
     return {"ok": True}
 
 

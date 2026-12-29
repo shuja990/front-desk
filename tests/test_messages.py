@@ -76,9 +76,67 @@ async def test_confirmation_with_a_calendar_file(clinic, mail):
     row = book(clinic, next_day(clinic, 3))
     assert await messaging.send_waiting() >= 1 and await messaging.send_waiting() == 0
     message = mail.sent[0]
+    assert str(message["From"]) == "\"Business 0\" <desk@example.com>" or str(message["From"]) == "Business 0 <desk@example.com>"
     assert message["To"] == "sam@example.com" and row["ref"] in message.get_body().get_content()
     assert [a.get_filename() for a in message.iter_attachments()] == ["booking.ics"]
     assert len([m for m in mail.sent if "booked in" in m["Subject"]]) == 1
+
+
+@pytest.fixture
+def resend(monkeypatch):
+    """Records each request to Resend. Set `answer` to change what it says."""
+    class Fake:
+        sent: list = []
+        answer: object = httpx.Response(200, json={"id": "1"})
+
+    def post(url, **request):
+        Fake.sent.append((url, request))
+        if isinstance(Fake.answer, Exception):
+            raise Fake.answer
+        return Fake.answer
+    Fake.sent = []
+    monkeypatch.setattr(httpx, "post", post)
+    return Fake
+
+
+RESEND = {"host": "smtp.resend.com", "port": 587, "user": "resend", "password": "re_1", "from": "desk@example.com"}
+
+
+async def test_resend_goes_over_the_web(clinic, resend):
+    security.save_connection(clinic["id"], "email", RESEND)
+    row = book(clinic)
+    await messaging.send_waiting()
+    url, request = resend.sent[0]
+    assert url == "https://api.resend.com/emails" and request["headers"]["Authorization"] == "Bearer re_1"
+    assert request["json"]["to"] == ["sam@example.com"] and row["ref"] in request["json"]["text"]
+    invite = base64.b64decode(request["json"]["attachments"][0]["content"]).decode()
+    assert invite.startswith("BEGIN:VCALENDAR") and outbox()[0][1] == "sent"
+
+
+async def test_resend_is_only_retried_when_it_cannot_send_twice(clinic, resend):
+    security.save_connection(clinic["id"], "email", RESEND)
+    book(clinic)
+    resend.answer = httpx.ReadTimeout("slow")
+    await messaging.send_waiting()
+    assert outbox()[0][1] == "waiting"                          # has a key, so Resend spots a repeat
+    db.run("UPDATE outbox SET send_at = 0 WHERE status = 'waiting' AND tries = 1")
+    await messaging.send_waiting()
+    keys = [r["headers"]["Idempotency-Key"] for _, r in resend.sent]
+    assert len(keys) == 2 and keys[0] == keys[1]
+    with pytest.raises(messaging.Unsure):                       # an account email has no key
+        messaging.send_email(RESEND, {"recipient": "a@example.com", "subject": "s", "body": "b"}, None)
+    resend.answer = httpx.Response(403, json={"message": "The domain is not verified."})
+    with pytest.raises(messaging.CannotSend, match="not verified"):
+        messaging.send_email(RESEND, {"recipient": "a@example.com", "subject": "s", "body": "b"}, None)
+
+
+async def test_any_business_name_can_be_a_sender(clinic, mail, resend):
+    db.run("UPDATE businesses SET name = ? WHERE id = ?", 'Zoë\'s "Best", <Café>', clinic["id"])
+    email_on(clinic)
+    book(clinic)
+    await messaging.send_waiting()
+    sender = mail.sent[0]["From"].addresses[0]
+    assert (sender.display_name, sender.addr_spec) == ('Zoë\'s "Best", <Café>', "desk@example.com")
 
 
 async def test_nothing_connected_is_shown_as_not_sent(clinic):
