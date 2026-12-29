@@ -101,8 +101,11 @@ An eval is an exam for the AI: made-up customers with known right answers.
 
 - **Where:** `evals/cases.py`. Run `python -m evals.run`.
 - **Try:** delete a line from the rules in `context.py`, run it with a real model, and see what drops.
-- **Interview:** *Is 48 of 48 good?* Not by itself. That is demo mode, whose rules I could adjust to
-  pass. With a real AI, run it a few times, since answers vary, and add a case for each mistake you find.
+- **Interview:** *Is 50 of 50 good?* Not by itself. I changed the rules after seeing the mistakes, so I
+  also chat with it by hand and add a case for each new mistake.
+- **A true story:** the AI passed 48 of 48, then in a hand test it offered a visit the clinic never
+  mentioned, and took back a true sentence about the booking. It could not see what its tool had said one
+  message earlier. The fix was context, not a cleverer AI: `context.py` now lists that fact.
 
 ## 10. Tracing
 

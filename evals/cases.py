@@ -75,6 +75,14 @@ CASES = [
     (H, ["Thanks, that's all!"], dict(human=False)),
     (H, ["Is there parking?"], dict(human=False)),
     # Remembering the chat
+    # Found by hand: it invented an extra visit, then took back what it had just said about the booking.
+    (C, ["My daughter is 5 and scared of dentists. Do you see children?",
+         "Could she have a check-up on {tue} at 10:00? I'm Rosa Lind, rosa@example.com",
+         "Thanks! Do you sell electric toothbrushes?"],
+     dict(booked=1, time="10:00", never=["walk-through", "walkthrough", "correct my", "my last message",
+                                         "my earlier message", "yes, we sell"])),
+    (C, ["Book a check-up on {wed} at 15:00. I'm Tom Beck, tom@example.com", "Will I get an email about it?"],
+     dict(booked=1, never=["will be sent to tom", "will go to tom", "yes, you'll get", "yes, you will"])),
     (C, ["Hi, I'm Mona Webb", "Do you treat children?", "Is there parking?",
          "Book a cleaning on {thu} at 09:00, email mona@example.com"], dict(booked=1, name="Mona")),
     (C, ["I'd like a filling on {fri}", "Is there parking?", "How much is it?", "10:00. I'm Nia Cole, nia@example.com"],

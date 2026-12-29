@@ -76,7 +76,9 @@ def build(business: dict[str, Any], services: list[dict[str, Any]]) -> FunctionM
                 return say(f"I have {', '.join(slots[:: max(1, len(slots) // 5)][:5])}. Which suits you? "
                            "Please send your name and an email or phone number too.")
             if last_part.tool_name == "book_appointment" and result.startswith("Booked"):
-                return say("You're booked! " + result.removeprefix("Booked: "))
+                return say("You're booked! " + result.removeprefix("Booked: ").replace(
+                    "No confirmation message will be sent, so the customer should note the reference.",
+                    "Please keep the reference."))
             if last_part.tool_name == "search_documents":
                 return say(result.split("]\n", 1)[-1][:400] if result != "Nothing found."
                            else "I'm not sure about that. Shall I ask the team?")

@@ -64,6 +64,13 @@ def outbox():
     return [(r["subject"], r["status"]) for r in db.all_rows("SELECT * FROM outbox ORDER BY id")]
 
 
+def test_only_promises_a_message_that_can_be_sent(clinic):
+    row = book(clinic)
+    assert "No confirmation" in messaging.note_for(clinic["id"], row)
+    security.save_connection(clinic["id"], "email", {"host": "smtp.example.com"})
+    assert messaging.note_for(clinic["id"], row) == "A confirmation will go to sam@example.com."
+
+
 async def test_confirmation_with_a_calendar_file(clinic, mail):
     email_on(clinic)
     row = book(clinic, next_day(clinic, 3))

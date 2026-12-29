@@ -43,6 +43,14 @@ def clean_phone(text: str) -> str | None:
     return digits if re.fullmatch(r"\+?\d{7,15}", digits) else None
 
 
+def note_for(business_id: int, row: dict[str, Any]) -> str:
+    """What the AI may promise. Nothing is really sent until the owner connects email or texts."""
+    channel, to = ("email", row["email"]) if row["email"] else ("twilio", row["phone"])
+    if to and security.connection(business_id, channel):
+        return f"A confirmation will go to {to}."
+    return "No confirmation message will be sent, so the customer should note the reference."
+
+
 def booking_messages(con: sqlite3.Connection, business: dict[str, Any], row: dict[str, Any],
                      event: str) -> None:
     """Queue the confirmation and the reminder. Runs in the same transaction as the booking,
@@ -75,7 +83,7 @@ def booking_messages(con: sqlite3.Connection, business: dict[str, Any], row: dic
              first.rstrip("."), "\n".join([first, "", *details]), send_at, db.now()))
 
 
-def _send_email(settings: dict[str, Any], item: dict[str, Any], invite: str | None) -> None:
+def send_email(settings: dict[str, Any], item: dict[str, Any], invite: str | None) -> None:
     mail = EmailMessage()
     mail["From"], mail["To"] = settings["from"], item["recipient"]
     mail["Subject"] = " ".join(item["subject"].split())
@@ -134,7 +142,7 @@ async def _send(item: dict[str, Any]) -> str:
     if item["channel"] == "email":
         await security.check_host(settings["host"], int(settings["port"]))
         invite = calendar.invite(item["booking_id"]) if item["booking_id"] else None
-        await asyncio.to_thread(_send_email, settings, item, invite)
+        await asyncio.to_thread(send_email, settings, item, invite)
     else:
         await twilio(settings, "Messages",
                      {"To": item["recipient"], "From": settings["number"], "Body": item["body"]})

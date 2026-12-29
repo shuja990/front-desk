@@ -1,5 +1,5 @@
 // The owner's dashboard: decides which page to show.
-import { api, face, h, icon, toast } from "./ui.js";
+import { api, busy, face, h, icon, toast } from "./ui.js";
 import { activity, customers, plan } from "./pages-activity.js";
 import { chats, today } from "./pages-daily.js";
 import { business, connections, data, skills } from "./pages-setup.js";
@@ -41,6 +41,9 @@ function menu(me, current) {
       h("button", { class: "plain square", type: "button", "aria-label": "Log out", title: "Log out", onclick: logOut }, icon("log-out"))));
 }
 
+const confirmNote = (me) => h("div", { class: "note" }, icon("mail"), h("p", { class: "grow" }, `Please confirm your email. We sent a link to ${me.email}. Until then you cannot connect email or texts.`),
+  h("button", { type: "button", onclick: (event) => busy(event.currentTarget, async () => { await api("POST", "/api/confirm/send"); toast("Sent. Check your email."); }) }, "Send it again"));
+
 async function show() {
   const mine = ++visit;
   stop?.();
@@ -55,7 +58,7 @@ async function show() {
     const body = h("div", { class: "stack" });
     const heading = h("header", {}, h("div", { class: "stack tight" }, h("h1", {}, title)));
     page.className = `page on-${name}`;
-    page.replaceChildren(heading, body);
+    page.replaceChildren(heading, ...(me.must_confirm ? [confirmNote(me)] : []), body);
     const ending = await render({ me, body, heading, detail, reload: show, menu: async () => { const fresh = await refreshMe(); if (mine === visit) menu(fresh, name); return fresh; } });
     if (mine === visit) stop = ending ?? null;
     else ending?.();

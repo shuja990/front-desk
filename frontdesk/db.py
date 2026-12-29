@@ -26,11 +26,19 @@ CREATE TABLE IF NOT EXISTS businesses (
     stripe_customer TEXT,
     connector_token TEXT UNIQUE NOT NULL,
     calendar_token TEXT UNIQUE NOT NULL,
+    confirmed INTEGER NOT NULL DEFAULT 0,   -- 1 once they opened the link we emailed
     created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS logins (
     token_hash TEXT PRIMARY KEY,
     business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+);
+-- Links sent by email. Each works once. See accounts.py.
+CREATE TABLE IF NOT EXISTS links (
+    code_hash TEXT PRIMARY KEY,
+    business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,          -- confirm or reset
     expires_at INTEGER NOT NULL
 );
 -- Passwords and API keys for outside services. The value is always encrypted.
@@ -204,6 +212,10 @@ def init() -> None:
     con = connect()
     con.execute("PRAGMA journal_mode = WAL")
     con.executescript(SCHEMA)
+    if "confirmed" not in {row["name"] for row in con.execute("PRAGMA table_info(businesses)")}:
+        # A database from before this column. Accounts that already exist are trusted.
+        con.execute("ALTER TABLE businesses ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0")
+        con.execute("UPDATE businesses SET confirmed = 1")
     con.close()
 
 

@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic_ai import Agent, ModelRetry, RunContext
 
-from . import booking, db, guardrails, knowledge, memory, skills, sources
+from . import booking, db, guardrails, knowledge, memory, messaging, skills, sources
 
 
 @dataclass
@@ -140,7 +140,7 @@ def book_appointment(ctx: RunContext[Desk], service: str, date: str, time: str, 
     desk.facts.add(row["email"])
     desk.step("Booked", f"{row['service_name']}, {booking.nice(desk.business, row['starts_at'])}, {row['ref']}")
     return (f"Booked: {row['service_name']} on {booking.nice(desk.business, row['starts_at'])}. "
-            f"Reference {row['ref']}. A confirmation will go to {row['email'] or row['phone']}.")
+            f"Reference {row['ref']}. {messaging.note_for(desk.business['id'], row)}")
 
 
 @desk_agent.tool

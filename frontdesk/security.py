@@ -36,14 +36,14 @@ def check_password(password: str, stored: str) -> bool:
 
 # Logins
 
-def _hash(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 def start_login(business_id: int) -> str:
     token = secrets.token_urlsafe(32)
     db.run("INSERT INTO logins VALUES (?, ?, ?)",
-           _hash(token), business_id, db.now() + LOGIN_DAYS * 86400)
+           hash_token(token), business_id, db.now() + LOGIN_DAYS * 86400)
     return token
 
 
@@ -51,12 +51,12 @@ def who_is(token: str | None) -> dict[str, Any] | None:
     if not token:
         return None
     row = db.one("SELECT business_id FROM logins WHERE token_hash = ? AND expires_at > ?",
-                 _hash(token), db.now())
+                 hash_token(token), db.now())
     return db.business(row["business_id"]) if row else None
 
 
 def end_login(token: str) -> None:
-    db.run("DELETE FROM logins WHERE token_hash = ?", _hash(token))
+    db.run("DELETE FROM logins WHERE token_hash = ?", hash_token(token))
 
 
 # Encryption: API keys must be readable by the server (customers chat while the owner is

@@ -17,12 +17,13 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import available_timezones
 
 import httpx
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from . import (
+    accounts,
     billing,
     booking,
     calendar,
@@ -118,6 +119,16 @@ def owner(request: Request) -> dict[str, Any]:
 Owner = Annotated[dict[str, Any], Depends(owner)]
 
 
+def confirmed_owner(business: Owner) -> dict[str, Any]:
+    if accounts.must_confirm(business):
+        raise HTTPException(403, "Confirm your email first. We sent you a link.")
+    return business
+
+
+# For anything that can send messages to other people.
+ConfirmedOwner = Annotated[dict[str, Any], Depends(confirmed_owner)]
+
+
 def limit(request: Request, name: str, most: int, seconds: int) -> None:
     who = request.client.host if request.client else "?"
     if security.too_many(f"{name}:{who}", most, seconds):
@@ -144,7 +155,7 @@ class LogIn(BaseModel):
 
 
 @app.post("/api/signup")
-def sign_up(data: SignUp, request: Request, response: Response) -> dict[str, bool]:
+def sign_up(data: SignUp, request: Request, response: Response, after: BackgroundTasks) -> dict[str, bool]:
     limit(request, "signup", 10, 3600)
     email = data.email.strip().lower()
     if not messaging.valid_email(email):
@@ -164,6 +175,8 @@ def sign_up(data: SignUp, request: Request, response: Response) -> dict[str, boo
     for name, minutes, price, description in template["services"]:
         db.run("INSERT INTO services (business_id, name, minutes, price, description) VALUES (?, ?, ?, ?, ?)",
                business_id, name, minutes, price, description)
+    if config.can_mail() and (made := db.business(business_id)):
+        after.add_task(accounts.send_confirm, made)
     return _log_in(response, business_id)
 
 
@@ -189,6 +202,60 @@ def log_out(request: Request, response: Response) -> dict[str, bool]:
     return {"ok": True}
 
 
+class Forgot(BaseModel):
+    email: str = Field(max_length=200)
+
+
+class NewPassword(BaseModel):
+    code: str = Field(max_length=100)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class Code(BaseModel):
+    code: str = Field(max_length=100)
+
+
+OLD_LINK = "This link is too old or was already used. Ask for a new one."
+
+
+@app.post("/api/forgot")
+def forgot(data: Forgot, request: Request, after: BackgroundTasks) -> dict[str, bool]:
+    """Gives the same answer whether or not the account exists, so it cannot be used to find out."""
+    limit(request, "forgot", 10, 3600)
+    after.add_task(accounts.send_reset, data.email)
+    return {"mail": config.can_mail()}
+
+
+@app.post("/api/reset")
+def reset(data: NewPassword, request: Request, response: Response, after: BackgroundTasks) -> dict[str, bool]:
+    limit(request, "reset", 20, 3600)
+    business_id = accounts.use_link(data.code, "reset")
+    if not business_id:
+        raise HTTPException(400, OLD_LINK)
+    accounts.set_password(business_id, data.password)
+    if config.can_mail() and (business := db.business(business_id)):
+        after.add_task(accounts.send_changed, business)
+    return _log_in(response, business_id)
+
+
+@app.post("/api/confirm")
+def confirm(data: Code, request: Request) -> dict[str, bool]:
+    limit(request, "confirm", 20, 3600)
+    business_id = accounts.use_link(data.code, "confirm")
+    if not business_id:
+        raise HTTPException(400, OLD_LINK)
+    db.run("UPDATE businesses SET confirmed = 1 WHERE id = ?", business_id)
+    return {"ok": True}
+
+
+@app.post("/api/confirm/send")
+def send_confirm(business: Owner, request: Request, after: BackgroundTasks) -> dict[str, bool]:
+    limit(request, "send-confirm", 5, 3600)
+    if accounts.must_confirm(business):
+        after.add_task(accounts.send_confirm, business)
+    return {"ok": True}
+
+
 def _hidden(value: dict[str, Any] | None) -> dict[str, Any] | None:
     """What the screen may show. Secrets are never sent back, not even to the owner."""
     if value is None:
@@ -202,6 +269,7 @@ def me(business: Owner) -> dict[str, Any]:
     base = config.PUBLIC_URL
     return {
         "name": business["name"], "slug": business["slug"], "email": business["email"],
+        "must_confirm": accounts.must_confirm(business),
         "profile": business["profile"],
         "today": f"{booking.local(business, db.now()):%Y-%m-%d}",
         "services": db.all_rows("SELECT * FROM services WHERE business_id = ? ORDER BY id", business["id"]),
@@ -522,7 +590,7 @@ def save_ai(data: AiSettings, business: Owner) -> dict[str, bool]:
 
 
 @app.put("/api/connections/email")
-async def save_email(data: EmailSettings, business: Owner) -> dict[str, bool]:
+async def save_email(data: EmailSettings, business: ConfirmedOwner) -> dict[str, bool]:
     if not messaging.valid_email(data.sender):
         raise HTTPException(400, "The sender must be an email address.")
     await security.check_host(data.host, data.port)
@@ -533,7 +601,7 @@ async def save_email(data: EmailSettings, business: Owner) -> dict[str, bool]:
 
 
 @app.put("/api/connections/twilio")
-def save_twilio(data: TwilioSettings, business: Owner) -> dict[str, bool]:
+def save_twilio(data: TwilioSettings, business: ConfirmedOwner) -> dict[str, bool]:
     number = messaging.clean_phone(data.number)
     if not number or not number.startswith("+"):
         raise HTTPException(400, "Write the number with its country code, like +447700900123.")

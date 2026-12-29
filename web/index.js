@@ -70,6 +70,7 @@ let box = null;
 function show(title, ...content) {
   box?.close();
   const mine = box = dialog(title, ...content);
+  mine.querySelector("input:not([type=radio])")?.focus();
   mine.addEventListener("close", () => { if (box === mine && location.hash.length > 1) history.replaceState(null, "", "/"); });
 }
 
@@ -88,9 +89,35 @@ function signUp() {
 function logIn() {
   show("Log in", form({ id: "enter" }, [email(),
     field("Password", { name: "password", type: "password", required: true, autocomplete: "current-password" }),
-  ], "Log in", (data) => enter("/api/login", data)), h("p", { class: "muted" }, "New here? ", h("a", { href: "#join" }, "Create your desk")));
+  ], "Log in", (data) => enter("/api/login", data)), h("p", { class: "muted" }, h("a", { href: "#forgot" }, "Forgot your password?")),
+  h("p", { class: "muted" }, "New here? ", h("a", { href: "#join" }, "Create your desk")));
 }
-const route = () => { if (location.hash === "#login") logIn(); else if (location.hash === "#join") signUp(); };
+function forgot() {
+  show("Forgot your password?", h("p", { class: "muted" }, "Type your email and we send you a link to choose a new one."), form({ id: "forgot" }, [email()], "Send the link", async (data) => {
+    const { mail } = await api("POST", "/api/forgot", data);
+    show(mail ? "Check your email" : "Look in the server window", h("p", {}, mail
+      ? "If that address has an account, a link is on its way. It works for one hour. Look in your spam folder too."
+      : "This copy has no mail server yet. On your own computer, the link is printed in the window where the server runs."));
+  }));
+}
+
+function newPassword(code) {
+  show("Choose a new password", form({ id: "reset" }, [
+    field("New password", { name: "password", type: "password", required: true, minlength: "8", autocomplete: "new-password" }, "At least 8 characters. All your devices will be logged out."),
+  ], "Save and log in", (data) => enter("/api/reset", { ...data, code })), h("p", { class: "muted" }, "Link too old? ", h("a", { href: "#forgot" }, "Send a new one")));
+}
+
+/** A button, not automatic: some mail programs open every link by themselves to check it. */
+function confirmEmail(code) {
+  show("One last step", form({ id: "confirm" }, [h("p", {}, "Press the button to confirm that this email address is yours.")], "Confirm my email",
+    (data) => enter("/api/confirm", { ...data, code })));
+}
+
+const WINDOWS = { login: logIn, join: signUp, forgot, reset: newPassword, confirm: confirmEmail };
+const route = () => {
+  const [name, code] = location.hash.slice(1).split("=");
+  if (Object.hasOwn(WINDOWS, name)) WINDOWS[name](code);
+};
 $("login").addEventListener("click", logIn);
 for (const b of document.querySelectorAll("[data-join]")) b.addEventListener("click", signUp);
 window.addEventListener("hashchange", route);

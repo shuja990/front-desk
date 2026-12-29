@@ -22,6 +22,7 @@ def fresh(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "PUBLIC_URL", "http://testserver")
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
+    monkeypatch.setattr(config, "MAIL", {"host": "", "from": ""})
     monkeypatch.setattr(config, "ALLOW_PRIVATE_NETWORK", False)
     monkeypatch.delenv("APP_SECRET", raising=False)
     tracing.use(None)

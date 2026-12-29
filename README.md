@@ -43,6 +43,7 @@ The default Claude model, Opus 5.6, needs an account that allows 30 days of data
 | Skills | Short guides the AI opens when needed | `skills/`, `frontdesk/skills.py` |
 | Memory | Chat summaries, and notes about returning customers | `frontdesk/memory.py` |
 | Guardrails | Checks each reply before it is sent | `frontdesk/guardrails.py` |
+| Accounts | "Forgot password" and "confirm your email" links | `frontdesk/accounts.py` |
 | Booking rules | Hours, double bookings, and whose booking it is | `frontdesk/booking.py` |
 | Data | Documents (RAG) and tables | `frontdesk/knowledge.py`, `sources.py` |
 | MCP | Your tools in, and Front Desk inside Claude | `frontdesk/chat.py`, `connector.py` |
@@ -63,16 +64,16 @@ pip install -r requirements-dev.txt
 pytest -n 4
 ```
 
-To score the AI on 48 made-up customers:
+To score the AI on 50 made-up customers:
 
 ```bash
 python -m evals.run
 ```
 
-That uses demo mode and is free. To score a real model, which costs money:
+That uses demo mode and is free. To score a real model, which costs money (about 5 cents with the small model below):
 
 ```bash
-AI_KEY=your-key python -m evals.run --provider openrouter --model anthropic/claude-opus-5.6
+AI_KEY=your-key python -m evals.run --provider openrouter --model anthropic/claude-haiku-5.5
 ```
 
 The result appears on the **Activity** page.
@@ -81,30 +82,32 @@ The result appears on the **Activity** page.
 
 | Tried for real | Tried only with a stand-in |
 |---|---|
-| All pages, in a browser | Claude's replies (a fake server checks what we send) |
-| Bookings, including 20 people wanting one slot | OpenAI, Google and OpenRouter replies: not tried at all |
-| CSV, SQLite and PostgreSQL | Email, Twilio texts and calls |
+| All pages, in a browser | Your own Claude, OpenAI or Google key (only OpenRouter was used) |
+| Real AI replies: Claude Haiku 5.5, through OpenRouter | Email, including the "new password" email |
+| Bookings, including 20 people wanting one slot | Twilio texts and calls |
+| CSV, SQLite and PostgreSQL | A real microphone in the browser |
 | MCP in both directions | Stripe, the OpenRouter login, Google Calendar |
-| Demo mode on all 48 test customers, and the Docker image | Langfuse, and talking in the browser with a real microphone |
+| Demo mode, and the Docker image | Langfuse |
 
-The demo score says that the app works. It does **not** say how well a real AI does. Run the evals with
-your own key to find out.
+Claude Haiku 5.5 first scored 47 of 48. Its one mistake, and two more found by chatting with it, led to
+clearer rules and two new test customers. It now scores 50 of 50. That is a good sign, not a promise:
+the rules were changed after seeing the mistakes, and answers vary from run to run.
 
 ## Put it online
 
 1. Host it somewhere that keeps its disk, using the `Dockerfile`. Mount a disk at `/data`.
 2. Set `PUBLIC_URL` to your https address, and set `APP_SECRET`. See `.env.example`.
-3. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips` set to the proxy's
+3. Set `SMTP_HOST` and the lines under it, so the server can email "confirm your email" and "new
+   password" links. Until an owner confirms, they cannot connect email or texts.
+4. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips` set to the proxy's
    address. Otherwise all visitors share one rate limit.
-4. For Stripe, send these events to `/stripe/webhook`: `checkout.session.completed`,
+5. For Stripe, send these events to `/stripe/webhook`: `checkout.session.completed`,
    `customer.subscription.updated` and `customer.subscription.deleted`. Set the prices in Stripe to
    match `billing.py`.
 
 ## Known limits
 
 - **One server process only.** Chat locks and rate limits are kept in memory.
-- **New accounts do not confirm their email**, and there is no "forgot password" yet. Add both before
-  you let strangers sign up.
 - **Private addresses are blocked by a check before connecting.** A clever attacker who controls a
   domain could change where it points right after the check. On a public server, block private
   addresses in the network settings too.

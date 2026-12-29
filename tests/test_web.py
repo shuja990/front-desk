@@ -60,7 +60,8 @@ def test_every_owner_page_needs_a_login():
     from fastapi.testclient import TestClient
 
     from frontdesk.main import app
-    client, open_paths = TestClient(app), {"/api/signup", "/api/login", "/api/logout"}
+    client, open_paths = TestClient(app), {"/api/signup", "/api/login", "/api/logout", "/api/forgot",
+                                            "/api/reset", "/api/confirm"}
     checked = 0
     for route in app.routes:
         path = getattr(route, "path", "")

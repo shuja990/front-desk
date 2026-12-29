@@ -34,6 +34,21 @@ LANGFUSE_SECRET_KEY = os.environ.get("LANGFUSE_SECRET_KEY", "")
 # Off by default: customer messages can hold names, numbers and health details.
 LANGFUSE_SEND_TEXT = os.environ.get("LANGFUSE_SEND_TEXT") == "1"
 
+# The server's own mailbox. It only sends account emails: "confirm your email" and "new password".
+# Emails to customers go out through each owner's own mailbox instead.
+MAIL = {
+    "host": os.environ.get("SMTP_HOST", ""),
+    "port": os.environ.get("SMTP_PORT") or "587",
+    "user": os.environ.get("SMTP_USER", ""),
+    "password": os.environ.get("SMTP_PASSWORD", ""),
+    "from": os.environ.get("MAIL_FROM") or os.environ.get("SMTP_USER", ""),
+}
+
+
+def can_mail() -> bool:
+    return bool(MAIL["host"] and MAIL["from"])
+
+
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 STRIPE_PRICES = {

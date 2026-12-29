@@ -59,7 +59,7 @@ def free_times(service: str, date: str, ctx: Context[Any, Any]) -> list[str]:
 @server.tool()
 def add_booking(service: str, date: str, time: str, customer: str, ctx: Context[Any, Any],
                 email: str = "", phone_number: str = "") -> dict[str, Any]:
-    """Book a customer in. Needs an email or a phone number. They get a confirmation message."""
+    """Book a customer in. Needs an email or a phone number. They get a confirmation if email or texts are connected."""
     business = _business(ctx)
     return _show(business, booking.create(business, service_name=service, day=date, clock=time,
                                           name=customer, email=email, phone=phone_number))
