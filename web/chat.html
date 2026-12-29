@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/static/bell.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="chat">
+    <header>
+      <div><h1 id="name" class="brand">Loading</h1><small id="type"></small></div>
+      <button id="call" type="button" hidden>Talk instead</button>
+    </header>
+    <div class="talk" id="talk" aria-live="polite"></div>
+    <footer>
+      <div class="row" id="ideas"></div>
+      <div class="oncall" id="oncall" hidden>
+        <div class="bell" aria-hidden="true"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M7 21a9 9 0 0 1 18 0zM14.6 9h2.8v3.4h-2.8zM6 22.4h20v2.4H6z"/></svg></div>
+        <p id="callstate" role="status"></p>
+        <button id="hangup" type="button" class="danger">End call</button>
+      </div>
+      <form id="form">
+        <input id="text" aria-label="Your message" placeholder="Type a message" maxlength="2000" autocomplete="off" required>
+        <button class="main">Send</button>
+      </form>
+      <small id="note"></small>
+    </footer>
+  </div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="/static/chat.js"></script>
+</body>
+</html>

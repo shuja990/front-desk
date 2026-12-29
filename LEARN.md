@@ -1,0 +1,113 @@
+# Learn from it
+
+Each idea below has: what it is, where it lives, something to try, and a question you may get in an
+interview. Take them in order.
+
+## 1. The agent loop
+
+An agent is an AI in a loop. It reads the chat, picks a tool, sees the result, and repeats until it can answer.
+
+> Customer: "Anything free on Monday?" The AI calls `free_times`, sees `09:00, 10:30`, and then replies.
+
+- **Where:** `frontdesk/agent.py`. Each function marked `@desk_agent.tool` is something the AI may do.
+- **Try:** add a tool called `directions` that returns the address. Ask "How do I find you?"
+- **Interview:** *Why check bookings in code when the AI already checks free times?* Because an AI can be
+  wrong, and two people can ask at the same moment. The database has the last word.
+
+## 2. Context management
+
+An AI only knows what you put in front of it. Too little and it guesses. Too much and it gets slow,
+costly and starts missing things. This is the most important file in the project.
+
+| Rule | Example here |
+|---|---|
+| Fixed things first, changing things last | The rules come first, the time of day comes last |
+| Every part has a limit | FAQs can use about 1,200 tokens and no more |
+| Pick what is relevant | With 100 FAQs, only the closest 8 are shown |
+| Exact facts come from the database | A booking reference is never trusted to a summary |
+| Old messages become a summary | After 24 messages, the older ones are shortened |
+
+- **Where:** `frontdesk/context.py`
+- **Try:** open **Activity**, open a reply, and look at the bars. They show what the AI was given to read.
+- **Interview:** *Why does order matter?* AI companies charge much less for text that starts the same way
+  each time. This is called prompt caching. One changing word at the top would lose it.
+
+## 3. The classifier
+
+A classifier puts one label on a message. A label is easy to test, and code can act on it.
+
+> "I can't breathe" gets the label `emergency`. Code sends a fixed message and alerts a person. The AI
+> does not get to improvise.
+
+- **Where:** `frontdesk/classifier.py`
+- **Try:** add your own urgent word under **My business**, then type it in the chat.
+- **Interview:** *Why are emergency words checked with plain matching first?* It is instant, free, and
+  nobody can talk it out of it.
+
+## 4. Guardrails
+
+"Never invent a price" in a prompt helps, but does not guarantee it. A guardrail is a check in code.
+
+> The AI writes "Whitening is $199". No such price was shown to it, so the reply is stopped and the AI
+> is told why. If it fails three times, the customer gets a safe message and a person is alerted.
+
+- **Where:** `frontdesk/guardrails.py`
+- **Try:** read `tests/test_agent.py`, where a pretend AI lies on purpose.
+- **Interview:** *What can this one miss?* A wrong fact that is not a price, an email or a booking.
+  Evals help to find those.
+
+## 5. Skills
+
+A skill is a short guide for one situation. The AI sees only the titles, and opens a guide when it fits.
+
+- **Where:** the `skills/` folder, and `frontdesk/skills.py`
+- **Try:** add a skill named "Insurance questions" on the **Skills** page.
+- **Interview:** *Why not put every guide in the prompt?* It costs money on every message, and the more
+  there is to read, the more gets missed.
+
+## 6. Memory
+
+- **Short term:** a long chat becomes a summary plus the newest messages.
+- **Long term:** a few notes such as "Prefers mornings", kept for the next visit.
+
+A customer is recognised only by their browser or phone number. Typing someone else's name proves nothing,
+so it unlocks nothing. Notes about health or money are thrown away, and anyone can say "forget me".
+
+- **Where:** `frontdesk/memory.py`
+- **Try:** say "I prefer mornings", wait ten minutes, then look at **Customers**.
+- **Interview:** *What should never be remembered?* Anything private, and anything the database already knows.
+
+## 7. RAG
+
+RAG means: find the right piece of text first, then answer from it.
+
+- **Where:** `frontdesk/knowledge.py`. It cuts files into pieces and finds the best 4 by matching words.
+- **Try:** upload a text file with an odd fact, then ask about it.
+- **Interview:** *What is weak about word matching?* "Car park" does not find "garage". Searching by
+  meaning (embeddings) does, but needs one more service. Measure first, then decide.
+
+## 8. MCP
+
+MCP is a standard plug for AI tools.
+
+- **In:** connect a tool server under **Data**, and tick what customers may use.
+- **Out:** `frontdesk/connector.py` lets an owner ask Claude "Who is booked tomorrow?"
+- **Interview:** *What is the risk?* Any customer can trigger a connected tool by chatting. That is why
+  nothing is allowed until the owner ticks it.
+
+## 9. Evals
+
+An eval is an exam for the AI: made-up customers with known right answers.
+
+- **Where:** `evals/cases.py`. Run `python -m evals.run`.
+- **Try:** delete a line from the rules in `context.py`, run it with a real model, and see what drops.
+- **Interview:** *Is 48 of 48 good?* Not by itself. That is demo mode, whose rules I could adjust to
+  pass. With a real AI, run it a few times, since answers vary, and add a case for each mistake you find.
+
+## 10. Tracing
+
+Tracing records each step with its time and cost, so you can see *why* the AI said something.
+
+- **Where:** `frontdesk/tracing.py`, and the **Activity** page
+- **Try:** make a free Langfuse account and put its two keys in `.env`.
+- **Interview:** *What about privacy?* Customer messages are left out unless you turn them on.

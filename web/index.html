@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Front Desk: an AI receptionist for your business</title>
+  <meta name="description" content="Answers your customers, books appointments and sends reminders, using your own information.">
+  <link rel="icon" href="/static/bell.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="home">
+    <header class="row between">
+      <a class="brand" href="/"><img src="/static/bell.svg" width="28" height="28" alt="">Front Desk</a>
+      <button id="switch" type="button">Log in</button>
+    </header>
+    <main class="hero">
+      <div class="stack">
+        <h1>The front desk that never closes</h1>
+        <p class="lead">Add your business details once. Front Desk answers your customers, books them in, and calls you over when a person is needed.</p>
+        <div class="sample" role="img" aria-label="Example chat: a customer asks for Saturday morning and is offered 10:30">
+          <div class="say me">Any space Saturday morning?</div>
+          <div class="say">Yes, 09:15 or 10:30 for a haircut. Which suits you?</div>
+          <div class="say me">10:30 please</div>
+        </div>
+      </div>
+      <section class="card" id="box"></section>
+    </main>
+    <section class="does">
+      <div class="stack tight"><h2>Uses your facts</h2><p class="muted">Prices, hours and answers come from your own details, files and tables.</p></div>
+      <div class="stack tight"><h2>Books for real</h2><p class="muted">It checks your calendar and never gives the same slot twice.</p></div>
+      <div class="stack tight"><h2>Knows its limits</h2><p class="muted">Complaints, emergencies and anything unclear go to a person.</p></div>
+    </section>
+  </div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="/static/index.js"></script>
+</body>
+</html>

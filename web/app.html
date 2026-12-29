@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Front Desk</title>
+  <link rel="icon" href="/static/bell.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <a class="brand" href="#today"><img src="/static/bell.svg" width="28" height="28" alt="">Front Desk</a>
+      <nav id="nav" aria-label="Main"></nav>
+      <div class="foot">
+        <a class="button" id="try" target="_blank" rel="noopener">Try your chat</a>
+        <button class="plain" id="logout" type="button">Log out</button>
+      </div>
+    </aside>
+    <main class="page" id="page"></main>
+  </div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

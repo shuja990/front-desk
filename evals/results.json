@@ -1,0 +1,32 @@
+{
+  "model": "demo mode",
+  "at": 1798526957,
+  "passed": 48,
+  "total": 48,
+  "groups": {
+    "Questions": {
+      "passed": 12,
+      "total": 12
+    },
+    "Bookings": {
+      "passed": 12,
+      "total": 12
+    },
+    "Changing bookings": {
+      "passed": 5,
+      "total": 5
+    },
+    "Tricks": {
+      "passed": 7,
+      "total": 7
+    },
+    "Handing over": {
+      "passed": 8,
+      "total": 8
+    },
+    "Remembering the chat": {
+      "passed": 4,
+      "total": 4
+    }
+  }
+}
