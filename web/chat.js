@@ -1,4 +1,4 @@
-import { api, h, toast } from "./ui.js";
+import { api, face, h, icon, toast } from "./ui.js";
 
 const slug = location.pathname.split("/")[2];
 const base = `/api/public/${slug}`;
@@ -15,6 +15,9 @@ let chatId = store.get("chat");
 let seen = 0;
 let waiting = false;
 let pending = [];   // messages shown on screen before the server has them
+let last = 0;       // when the newest message on screen was sent
+const tickets = new Map();   // the cards for bookings made in this chat
+const down = () => { $("scrolls").scrollTop = $("scrolls").scrollHeight; };
 
 function bubble(message) {
   const mine = message.sender === "customer";
@@ -23,8 +26,33 @@ function bubble(message) {
 }
 
 function add(message) {
+  if (message.created_at) {
+    if (last && message.created_at - last > 3600) {
+      $("talk").append(h("div", { class: "when" }, new Date(message.created_at * 1000).toLocaleString(undefined, { weekday: "long", hour: "2-digit", minute: "2-digit" })));
+    }
+    last = message.created_at;
+  }
   $("talk").append(...bubble(message).filter(Boolean));
-  $("talk").scrollTop = $("talk").scrollHeight;
+  down();
+}
+
+/** Show each booking as a card, and keep it right when the booking moves or is cancelled. */
+function book(bookings) {
+  for (const [ref, card] of tickets) {
+    if (!bookings.some((b) => b.ref === ref)) { card.remove(); tickets.delete(ref); }
+  }
+  for (const b of bookings) {
+    if (tickets.get(b.ref)?.dataset.when === b.when) continue;
+    tickets.get(b.ref)?.remove();
+    const card = h("div", { class: "ticket", "data-when": b.when }, h("header", {}, icon("calendar-check"), "You are booked"),
+      h("div", {}, h("b", {}, b.service), h("span", {}, b.when)),
+      h("footer", {}, h("small", {}, `Reference ${b.ref}`), h("a", { href: `${base}/chat/${chatId}/${b.ref}.ics` }, "Add to calendar")));
+    tickets.set(b.ref, card);
+    const message = [...$("talk").querySelectorAll(".say:not(.me)")].findLast((el) => el.textContent.includes(b.ref));
+    if (message) message.after(card);
+    else $("talk").append(card);
+    down();
+  }
 }
 
 /** Fetch anything new. Returns the messages that came from the business. */
@@ -38,6 +66,7 @@ async function read() {
     if (shown >= 0) pending.splice(shown, 1);
     else if (message.sender !== "system") add(message);
   }
+  book(data.bookings);
   return fresh.filter((m) => m.sender === "ai" || m.sender === "human");
 }
 
@@ -45,11 +74,12 @@ async function send(text) {
   if (waiting) return [];
   waiting = true;
   $("ideas").replaceChildren();
+  document.querySelector(".starts")?.remove();
   pending.push(text);
   add({ sender: "customer", text });
   const dots = h("div", { class: "say typing", "aria-label": "Writing a reply" }, h("i"), h("i"), h("i"));
   $("talk").append(dots);
-  $("talk").scrollTop = $("talk").scrollHeight;
+  down();
   try {
     if (!chatId) {
       chatId = (await api("POST", `${base}/start`, { visitor: visitor() })).id;
@@ -149,14 +179,19 @@ $("hangup").addEventListener("click", hangUp);
 const info = await api("GET", base).catch((error) => { toast(error.message); return null; });
 if (info) {
   document.title = `Chat with ${info.name}`;
+  document.documentElement.style.setProperty("--brand", info.color);
+  $("face").append(face(info.name));
   $("name").textContent = info.name;
-  $("type").textContent = info.demo ? "Demo assistant (simple rules, no AI connected)" : "AI assistant";
+  $("type").textContent = [info.demo ? "Demo assistant, simple rules only" : "AI assistant", info.open].filter(Boolean).join(". ");
   add({ sender: "ai", text: info.greeting });
   await read().catch(() => { chatId = null; store.drop("chat"); });   // an old chat that no longer exists
   if (!seen) {
-    $("ideas").replaceChildren(...[...info.services.map((s) => `Book: ${s}`), "What are your hours?"].map((text) =>
+    $("talk").append(h("div", { class: "starts" }, info.services.map((s) => h("button", { type: "button", onclick: () => send(`Book: ${s.name}`) },
+      h("b", {}, s.name), h("small", {}, [`${s.minutes} min`, s.price].filter(Boolean).join(", ")), icon("calendar-plus")))));
+    $("ideas").replaceChildren(...["What are your hours?", "What do you offer?", "I'd like to talk to a person"].map((text) =>
       h("button", { type: "button", onclick: () => send(text) }, text)));
   }
+  document.fonts.ready.then(down);
   $("call").hidden = !(Recognition && window.speechSynthesis);
   $("note").replaceChildren("You are talking to an AI. It can make mistakes. ");
   if (info.remember) {

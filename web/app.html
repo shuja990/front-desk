@@ -2,20 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Front Desk</title>
   <link rel="icon" href="/static/bell.svg">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <div class="shell">
     <aside class="side">
-      <a class="brand" href="#today"><img src="/static/bell.svg" width="28" height="28" alt="">Front Desk</a>
+      <a class="brand" href="#today"><img src="/static/bell.svg" width="32" height="32" alt="">Front Desk</a>
       <nav id="nav" aria-label="Main"></nav>
-      <div class="foot">
-        <a class="button" id="try" target="_blank" rel="noopener">Try your chat</a>
-        <button class="plain" id="logout" type="button">Log out</button>
-      </div>
+      <div class="foot" id="foot"></div>
     </aside>
     <main class="page" id="page"></main>
   </div>

@@ -8,13 +8,55 @@ export function h(tag, props = {}, ...children) {
     if (value === undefined || value === null || value === false) continue;
     if (name.startsWith("on")) el.addEventListener(name.slice(2), value);
     else if (name === "class") el.className = value;
-    else if (name === "style") Object.assign(el.style, value);
+    else if (name === "style") {
+      for (const [key, v] of Object.entries(value)) key.startsWith("--") ? el.style.setProperty(key, v) : el.style[key] = v;
+    }
     else if (name in el && typeof value !== "string") el[name] = value;
     else if (name === "value") el.value = value;
     else el.setAttribute(name, value === true ? "" : value);
   }
   el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
+}
+
+/** An icon from icons.svg. It is decoration, so screen readers skip it. */
+export function icon(name, size) {
+  const make = (tag) => document.createElementNS("http://www.w3.org/2000/svg", tag);
+  const svg = make("svg");
+  const use = make("use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  if (size) Object.assign(svg.style, { width: `${size}px`, height: `${size}px` });
+  use.setAttribute("href", `/static/icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+export const badge = (name, tone = "") => h("span", { class: `badge ${tone}` }, icon(name, 22));
+
+/** A round picture with someone's initials. The same name always gets the same colour. */
+export function face(name, size = "") {
+  const words = (name || "").trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w));
+  const letters = words.length ? [...words[0]][0] + (words.length > 1 ? [...words.at(-1)][0] : "") : "";
+  const tone = [...(name || "")].reduce((sum, c) => sum + c.codePointAt(0), 0) % 5;
+  return h("span", { class: `face t${tone} ${size}`, "aria-hidden": "true" }, letters.toUpperCase() || icon("user"));
+}
+
+/** What to show when there is nothing yet: a picture, why, and what to do next. */
+export const nothing = (picture, title, text, ...actions) =>
+  h("div", { class: "card empty" }, badge(picture), h("h2", {}, title), h("p", {}, text), actions);
+
+/** Buttons where exactly one is chosen. */
+export function tabs(label, options, value, onpick) {
+  const box = h("div", { class: "tabs", role: "group", "aria-label": label });
+  box.append(...options.map(([id, text]) => h("button", {
+    type: "button", "aria-pressed": String(id === value),
+    onclick: (event) => {
+      for (const b of box.children) b.setAttribute("aria-pressed", String(b === event.currentTarget));
+      onpick(id);
+    },
+  }, text)));
+  return box;
 }
 
 export async function api(method, path, body) {
@@ -99,8 +141,8 @@ export const choose = (label, name, options, value, props = {}) =>
 export function dialog(title, ...content) {
   const box = h("dialog", { onclose: () => box.remove() },
     h("div", { class: "stack" },
-      h("div", { class: "row between" }, h("h2", {}, title),
-        h("button", { class: "plain", type: "button", onclick: () => box.close() }, "Close")),
+      h("div", { class: "row between nowrap" }, h("h2", {}, title),
+        h("button", { class: "plain square", type: "button", "aria-label": "Close", onclick: () => box.close() }, icon("x"))),
       content));
   document.body.append(box);
   box.showModal();

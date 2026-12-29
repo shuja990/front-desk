@@ -171,6 +171,7 @@ CREATE TABLE IF NOT EXISTS runs (
 
 DEFAULT_PROFILE: dict[str, Any] = {
     "type": "",
+    "color": "teal",
     "about": "",
     "address": "",
     "phone": "",

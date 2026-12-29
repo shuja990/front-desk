@@ -7,14 +7,17 @@ import json
 import logging
 import re
 import secrets
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import date as Day
+from datetime import datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import available_timezones
 
 import httpx
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -210,7 +213,9 @@ def me(business: Owner) -> dict[str, Any]:
                   "connector": f"{base}/connect/{business['connector_token']}/mcp",
                   "voice": f"{base}/twilio/{business['id']}/voice",
                   "sms": f"{base}/twilio/{business['id']}/sms"},
-        "embed": f'<script src="{base}/widget.js" data-desk="{business["slug"]}" async></script>',
+        "embed": f'<script src="{base}/widget.js" data-desk="{business["slug"]}" '
+                 f'data-color="{COLORS[business["profile"]["color"]]}" async></script>',
+        "colors": COLORS,
         "langfuse": tracing.enabled(),
         "plan": {"current": business["plan"], "payments": billing.enabled(), "plans": billing.PLANS,
                  "used": billing.used_this_month(business["id"])},
@@ -226,7 +231,13 @@ class Faq(BaseModel):
     a: str = Field(max_length=1500)
 
 
+# The colour of a business's own chat. White text is readable on all of them.
+COLORS = {"teal": "#0b5157", "navy": "#1d3a8a", "plum": "#7a2459", "clay": "#a8401f", "forest": "#25603a",
+          "graphite": "#2d3438"}
+
+
 class Profile(BaseModel):
+    color: Literal["teal", "navy", "plum", "clay", "forest", "graphite"] = "teal"
     type: str = Field("", max_length=80)
     about: str = Field("", max_length=3000)
     address: str = Field("", max_length=300)
@@ -616,8 +627,17 @@ def bookings(date: str, business: Owner) -> list[dict[str, Any]]:
     rows = booking.on_day(business, date)
     for row in rows:
         start, end = (booking.local(business, row[k]) for k in ("starts_at", "ends_at"))
-        row |= {"from": f"{start:%H:%M}", "to": f"{end:%H:%M}"}
+        row |= {"date": date, "from": f"{start:%H:%M}", "to": f"{end:%H:%M}"}
     return rows
+
+
+@app.get("/api/week")
+def week(date: str, business: Owner) -> list[dict[str, Any]]:
+    """The seven days, Monday to Sunday, around one date."""
+    middle = booking.parse_start(business, date, "12:00").date()
+    days = [middle + timedelta(days=n - middle.weekday()) for n in range(7)]
+    return [{"date": str(day), "hours": business["profile"]["hours"][day.weekday()],
+             "bookings": bookings(str(day), business)} for day in days]
 
 
 @app.get("/api/times")
@@ -677,6 +697,11 @@ def conversations(business: Owner) -> list[dict[str, Any]]:
 def conversation(conversation_id: str, business: Owner) -> dict[str, Any]:
     row = _conversation(business["id"], conversation_id)
     row["messages"] = db.all_rows("SELECT * FROM messages WHERE conversation_id = ? ORDER BY id", conversation_id)
+    row["bookings"] = [{**b, "when": booking.nice(business, b["starts_at"])} for b in db.all_rows(
+        "SELECT ref, service_name, customer_name, email, phone, status, starts_at FROM bookings "
+        "WHERE conversation_id = ? AND business_id = ? ORDER BY starts_at", conversation_id, business["id"])]
+    known = memory.customer(business, row["customer_key"])
+    row["notes"] = known["notes"] if known else []
     row["runs"] = [{**r, "steps": json.loads(r["steps"]), "context": json.loads(r["context"])} for r in db.all_rows(
         "SELECT * FROM runs WHERE conversation_id = ? ORDER BY id", conversation_id)]
     return row
@@ -701,8 +726,17 @@ def set_status(conversation_id: str, status: Literal["ai", "human"], business: O
 # Activity
 
 @app.get("/api/activity")
-def activity(business: Owner) -> dict[str, Any]:
-    since = db.now() - 30 * 86400
+def activity(business: Owner, days: Annotated[int, Query(ge=1, le=90)] = 30) -> dict[str, Any]:
+    today = booking.local(business, db.now()).date()
+    first = today - timedelta(days=days - 1)
+    since = int(datetime.combine(first, time(), booking.zone(business)).timestamp()) - 1
+    per_day = {str(first + timedelta(days=n)): 0 for n in range(days)}
+    labels, outcomes = Counter[str](), Counter[str]()
+    for r in db.all_rows("SELECT created_at, label, outcome FROM runs WHERE business_id = ? AND created_at > ?",
+                         business["id"], since):
+        per_day[f"{booking.local(business, r['created_at']):%Y-%m-%d}"] += 1
+        labels[r["label"] or "other"] += 1
+        outcomes[r["outcome"]] += 1
     totals = db.one(
         "SELECT COUNT(*) AS replies, COALESCE(SUM(outcome = 'booked'), 0) AS booked, "
         "COALESCE(SUM(outcome IN ('handed over', 'emergency')), 0) AS handed, "
@@ -712,7 +746,7 @@ def activity(business: Owner) -> dict[str, Any]:
         "FROM runs WHERE business_id = ? AND created_at > ?", business["id"], since)
     results = config.ROOT / "evals" / "results.json"
     return {
-        "totals": totals,
+        "totals": totals, "days": per_day, "labels": dict(labels.most_common()), "outcomes": outcomes,
         "runs": [{**r, "steps": json.loads(r["steps"]), "context": json.loads(r["context"])} for r in db.all_rows(
             "SELECT * FROM runs WHERE business_id = ? ORDER BY id DESC LIMIT 50", business["id"])],
         "outbox": db.all_rows(
@@ -743,6 +777,28 @@ def _public(slug: str) -> dict[str, Any]:
     return business
 
 
+def _open_now(business: dict[str, Any]) -> str:
+    """A short line such as "Open until 17:00" for the top of the chat."""
+    now = booking.local(business, db.now())
+    for ahead in range(8):
+        day: Day = now.date() + timedelta(days=ahead)
+        span = business["profile"]["hours"][day.weekday()]
+        if not span:
+            continue
+        if ahead == 0 and span[0] <= f"{now:%H:%M}" < span[1]:
+            return f"Open until {span[1]}"
+        if ahead or f"{now:%H:%M}" < span[0]:
+            when = "" if ahead == 0 else " tomorrow" if ahead == 1 else f" {day:%A}"
+            return f"Closed now, opens{when} at {span[0]}"
+    return ""
+
+
+@app.get("/plans.json")
+def plans() -> dict[str, Any]:
+    """For the front page. Empty when this server takes no payments."""
+    return billing.PLANS if billing.enabled() else {}
+
+
 @app.get("/api/public/{slug}")
 def public(slug: str) -> dict[str, Any]:
     business = _public(slug)
@@ -750,9 +806,10 @@ def public(slug: str) -> dict[str, Any]:
     return {"name": business["name"], "type": profile["type"],
             "greeting": profile["greeting"] or f"Hello, this is the assistant for {business['name']}. "
                                                "I can answer questions and book you in.",
+            "color": COLORS[profile["color"]], "open": _open_now(business), "phone": profile["phone"],
             "remember": profile["remember"], "demo": security.connection(business["id"], "ai") is None,
-            "services": [s["name"] for s in db.all_rows(
-                "SELECT name FROM services WHERE business_id = ? ORDER BY id LIMIT 3", business["id"])]}
+            "services": db.all_rows("SELECT name, minutes, price FROM services WHERE business_id = ? "
+                                    "ORDER BY id LIMIT 4", business["id"])}
 
 
 class Visitor(BaseModel):
@@ -794,10 +851,25 @@ async def public_send(slug: str, conversation_id: str, data: Text, request: Requ
 
 @app.get("/api/public/{slug}/chat/{conversation_id}")
 def public_read(slug: str, conversation_id: str, after: int = 0) -> dict[str, Any]:
-    _, row = _chat(slug, conversation_id)
-    return {"status": row["status"], "messages": db.all_rows(
-        "SELECT id, sender, text FROM messages WHERE conversation_id = ? AND id > ? ORDER BY id",
+    business, row = _chat(slug, conversation_id)
+    booked = db.all_rows("SELECT ref, service_name, starts_at FROM bookings WHERE conversation_id = ? "
+                         "AND status = 'booked' AND starts_at > ? ORDER BY starts_at", conversation_id, db.now())
+    return {"status": row["status"], "bookings": [
+        {"ref": b["ref"], "service": b["service_name"], "when": booking.nice(business, b["starts_at"])}
+        for b in booked], "messages": db.all_rows(
+        "SELECT id, sender, text, created_at FROM messages WHERE conversation_id = ? AND id > ? ORDER BY id",
         conversation_id, after)}
+
+
+@app.get("/api/public/{slug}/chat/{conversation_id}/{ref}.ics")
+def public_invite(slug: str, conversation_id: str, ref: str) -> Response:
+    """Lets a customer add a booking made in this chat to their own calendar."""
+    business, _ = _chat(slug, conversation_id)
+    row = booking.find(business["id"], ref)
+    if row["conversation_id"] != conversation_id:
+        raise HTTPException(404, "Not found")
+    return Response(calendar.invite(row["id"]), media_type="text/calendar",
+                    headers={"Content-Disposition": "attachment; filename=booking.ics"})
 
 
 @app.get("/calendar/{token}.ics")

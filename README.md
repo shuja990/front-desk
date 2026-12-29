@@ -3,6 +3,14 @@
 An AI receptionist for any business. The owner adds their details once. It then answers customers,
 books them in, sends confirmations, and calls a person over when one is needed.
 
+![The front page: a street at night where one shop is still lit](docs/home.png)
+
+| The appointment book | A chat that needs the owner | What the customer sees |
+|---|---|---|
+| ![Appointment book](docs/today.png) | ![Chats](docs/chats.png) | ![Customer chat](docs/chat.png) |
+
+The people and businesses in these pictures are made up.
+
 ## Run it
 
 You need Python 3.13.
@@ -40,6 +48,7 @@ The default Claude model, Opus 5.6, needs an account that allows 30 days of data
 | MCP | Your tools in, and Front Desk inside Claude | `frontdesk/chat.py`, `connector.py` |
 | Messages | Email, texts, calendar and phone calls | `messaging.py`, `calendar.py`, `phone.py` |
 | Tracing | Sends each step to Langfuse | `frontdesk/tracing.py` |
+| Pages | The dashboard, customer chat and website button | `web/` |
 | Payments | Plans and limits with Stripe | `frontdesk/billing.py` |
 
 **New to these ideas? Read [LEARN.md](LEARN.md).** It explains each one with an example to try.
@@ -102,3 +111,7 @@ your own key to find out.
 - **Uploads and other customers' data** sit on one disk. Back up `/data`.
 - **Law:** many countries need consent before an AI rings someone, and health data has strict rules.
   Get advice before selling to a clinic.
+
+## Thanks
+
+Icons from [Lucide](https://lucide.dev) and the fonts Gabarito and Figtree. Their licences are in `web/`.

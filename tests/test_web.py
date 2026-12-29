@@ -113,6 +113,38 @@ def test_a_person_can_take_over(owner):
     assert [m["sender"] for m in owner.get(url).json()["messages"]] == ["customer", "ai", "human", "customer"]
 
 
+def test_a_customer_sees_their_own_booking(owner):
+    base = "/api/public/bright-dental"
+    first, second = (owner.post(f"{base}/start", json={}).json()["id"] for _ in range(2))
+    row = book(db.business_by("slug", "bright-dental"), conversation_id=first)
+    assert [b["ref"] for b in owner.get(f"{base}/chat/{first}").json()["bookings"]] == [row["ref"]]
+    assert owner.get(f"{base}/chat/{second}").json()["bookings"] == []
+    assert "BEGIN:VEVENT" in owner.get(f"{base}/chat/{first}/{row['ref']}.ics").text
+    assert owner.get(f"{base}/chat/{second}/{row['ref']}.ics").status_code == 404
+
+
+def test_the_week_and_the_charts(owner):
+    business = db.business_by("slug", "bright-dental")
+    row = book(business)
+    week = owner.get(f"/api/week?date={next_day(business)}").json()
+    assert len(week) == 7 and [len(d["hours"]) for d in week] == [2, 2, 2, 2, 2, 0, 0]
+    assert row["ref"] in [b["ref"] for d in week for b in d["bookings"]]
+    chat_id = owner.post("/api/public/bright-dental/start", json={}).json()["id"]
+    owner.post(f"/api/public/bright-dental/chat/{chat_id}", json={"text": "Is there parking?"})
+    for days in (7, 30, 90):
+        data = owner.get(f"/api/activity?days={days}").json()
+        assert len(data["days"]) == days
+        assert sum(data["days"].values()) == data["totals"]["replies"] == sum(data["outcomes"].values()) == 1
+
+
+def test_the_chat_colour_must_be_a_known_one(owner):
+    profile = owner.get("/api/me").json()["profile"]
+    bad = owner.put("/api/business", json={"name": "x", "profile": {**profile, "color": "red;}"}})
+    assert bad.status_code == 422
+    owner.put("/api/business", json={"name": "x", "profile": {**profile, "color": "plum"}})
+    assert owner.get("/api/public/bright-dental").json()["color"] == "#7a2459"
+
+
 def test_hours_must_make_sense(owner):
     profile = owner.get("/api/me").json()["profile"]
     profile["hours"][0] = ["17:00", "09:00"]

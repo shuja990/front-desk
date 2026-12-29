@@ -5,6 +5,7 @@ from typing import Any
 TEMPLATES: dict[str, dict[str, Any]] = {
     "dental": {
         "type": "dental clinic",
+        "color": "navy",
         "about": "A friendly dental clinic for adults and children.",
         "emergency_words": "severe pain, swollen face, knocked out tooth",
         "emergency_message": "That sounds urgent. If you have trouble breathing or bleeding that will not stop, "
@@ -17,6 +18,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "salon": {
         "type": "hair salon",
+        "color": "plum",
         "about": "A relaxed salon for cuts, colour and styling.",
         "services": [("Haircut", 45, "$45", ""), ("Colour", 120, "$120", "Includes a blow dry"),
                      ("Blow dry", 30, "$30", "")],
@@ -25,6 +27,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "garage": {
         "type": "car garage",
+        "color": "clay",
         "about": "Servicing, repairs and tyres for all makes.",
         "services": [("Full service", 120, "$220", ""), ("Brake check", 30, "$25", ""),
                      ("Tyre change", 60, "$40", "Price per tyre, tyre not included")],
@@ -33,6 +36,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "tutor": {
         "type": "tutoring service",
+        "color": "forest",
         "about": "One to one lessons for school students, online or in person.",
         "services": [("Trial lesson", 30, "$0", "For new students"), ("Maths lesson", 60, "$40", ""),
                      ("English lesson", 60, "$40", "")],

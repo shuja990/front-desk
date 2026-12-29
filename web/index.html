@@ -5,33 +5,100 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Front Desk: an AI receptionist for your business</title>
   <meta name="description" content="Answers your customers, books appointments and sends reminders, using your own information.">
+  <meta name="theme-color" content="#062a2e">
   <link rel="icon" href="/static/bell.svg">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/home.css">
 </head>
 <body>
-  <div class="home">
-    <header class="row between">
-      <a class="brand" href="/"><img src="/static/bell.svg" width="28" height="28" alt="">Front Desk</a>
-      <button id="switch" type="button">Log in</button>
+  <div class="night">
+    <header class="wrap top">
+      <a class="brand" href="/"><img src="/static/bell.svg" width="32" height="32" alt="">Front Desk</a>
+      <nav><a href="#how">See it work</a><a href="#handles">What it does</a><button id="login" type="button">Log in</button></nav>
     </header>
-    <main class="hero">
-      <div class="stack">
-        <h1>The front desk that never closes</h1>
-        <p class="lead">Add your business details once. Front Desk answers your customers, books them in, and calls you over when a person is needed.</p>
-        <div class="sample" role="img" aria-label="Example chat: a customer asks for Saturday morning and is offered 10:30">
-          <div class="say me">Any space Saturday morning?</div>
-          <div class="say">Yes, 09:15 or 10:30 for a haircut. Which suits you?</div>
-          <div class="say me">10:30 please</div>
-        </div>
-      </div>
-      <section class="card" id="box"></section>
-    </main>
-    <section class="does">
-      <div class="stack tight"><h2>Uses your facts</h2><p class="muted">Prices, hours and answers come from your own details, files and tables.</p></div>
-      <div class="stack tight"><h2>Books for real</h2><p class="muted">It checks your calendar and never gives the same slot twice.</p></div>
-      <div class="stack tight"><h2>Knows its limits</h2><p class="muted">Complaints, emergencies and anything unclear go to a person.</p></div>
+    <section class="wrap pitch">
+      <h1>The front desk that never closes</h1>
+      <p>Your customers ask at all hours. Front Desk answers them, books them in, and fetches you when a person is needed.</p>
+      <div class="row"><button class="bell big" data-join type="button">Create your desk</button><a class="button ghost big" href="#how">See it work</a></div>
     </section>
+    <div class="street" id="street" role="group" aria-label="Pick a business to see its desk at work">
+      <button type="button" class="shop" data-shop="salon" aria-pressed="true">
+        <svg viewBox="0 0 280 236" aria-hidden="true">
+          <path fill="#7a2459" d="M10 30h260v206H10z"/><path fill="#5b1841" d="M196 30h74v206h-74z" opacity=".45"/><path fill="#96396f" d="M2 20h276v14H2z"/>
+          <g class="up"><path d="M36 46h42v34H36zM119 46h42v34h-42zM202 46h42v34h-42z"/></g>
+          <path class="glass" d="M26 122h150v94H26z"/><path class="glass" d="M200 122h52v114h-52z"/>
+          <g fill="#3d0f2b"><rect x="44" y="134" width="40" height="54" rx="20"/><path d="M60 188h8v28h-8z"/><rect x="104" y="164" width="44" height="10" rx="5"/><path d="M140 134h12v40h-12zM122 174h8v28h-8zM108 202h36v6h-36zM104 160h8v14h-8z"/></g>
+          <rect x="50" y="140" width="28" height="42" rx="14" fill="#ffe9bb" class="shine"/>
+          <g fill="#fff"><path d="M14 92h42v30a21 10 0 0 1-42 0zM98 92h42v30a21 10 0 0 1-42 0zM182 92h42v30a21 10 0 0 1-42 0z"/></g><g fill="#e78bb8"><path d="M56 92h42v30a21 10 0 0 1-42 0zM140 92h42v30a21 10 0 0 1-42 0zM224 92h42v30a21 10 0 0 1-42 0z"/></g>
+          <circle cx="242" cy="182" r="3" fill="#3d0f2b"/>
+        </svg><span>Hair salon</span>
+      </button>
+      <button type="button" class="shop" data-shop="dental" aria-pressed="false">
+        <svg viewBox="0 0 280 236" aria-hidden="true">
+          <path fill="#1d3a8a" d="M10 8h260v228H10z"/><path fill="#142a68" d="M196 8h74v228h-74z" opacity=".5"/><path fill="#3856ad" d="M2 0h276v12H2z"/>
+          <g class="up"><path d="M36 28h42v44H36zM119 28h42v44h-42zM202 28h42v44h-42z"/></g>
+          <path fill="#fff" d="M18 88h244v26H18z"/><path fill="#c9d5f7" d="M18 108h244v6H18z"/>
+          <path class="glass" d="M104 126h148v90H104z"/><path class="glass" d="M28 126h52v110H28z"/>
+          <path fill="#fff" d="M178 134c10-6 28-4 28 14 0 14-6 20-8 36-1 8-9 8-10 0-1-7-3-12-6-12h-8c-3 0-5 5-6 12-1 8-9 8-10 0-2-16-8-22-8-36 0-18 18-20 28-14z" /><path fill="#c9d5f7" d="M206 148c0 14-6 20-8 36-1 8-9 8-10 0 6-12 12-26 10-48 5 2 8 6 8 12z"/>
+          <circle cx="70" cy="184" r="3" fill="#0e1e4d"/>
+        </svg><span>Dentist</span>
+      </button>
+      <button type="button" class="shop" data-shop="garage" aria-pressed="false">
+        <svg viewBox="0 0 280 236" aria-hidden="true">
+          <path fill="#a8401f" d="M10 56h260v180H10z"/><path fill="#7a2b12" d="M196 56h74v180h-74z" opacity=".45"/><path fill="#c65a35" d="M0 56 140 18l140 38v10H0z"/>
+          <circle cx="140" cy="46" r="13" fill="#ffe3d6"/><circle cx="140" cy="46" r="6" fill="#a8401f"/>
+          <path fill="#ffd9c8" d="M20 84h240v18H20z"/><path class="glass" d="M36 112h208v124H36z"/>
+          <g fill="#d8714d"><path d="M36 112h208v8H36zM36 124h208v8H36z"/></g>
+          <path fill="#0b5157" d="M66 204c0-14 8-18 22-20 10-16 18-22 48-22 28 0 38 6 50 22 18 1 30 6 30 20v12H66z"/><path fill="#cdeeea" d="M102 184c6-10 12-14 32-14v14zM140 170c16 0 26 4 34 14h-34z"/>
+          <g fill="#0a2326"><circle cx="100" cy="216" r="15"/><circle cx="182" cy="216" r="15"/></g><g fill="#9fb6b5"><circle cx="100" cy="216" r="6"/><circle cx="182" cy="216" r="6"/></g><path fill="#ffe9bb" d="M206 194h10v8h-10z"/>
+        </svg><span>Garage</span>
+      </button>
+      <button type="button" class="shop" data-shop="tutor" aria-pressed="false">
+        <svg viewBox="0 0 280 236" aria-hidden="true">
+          <path fill="#25603a" d="M10 26h260v210H10z"/><path fill="#174427" d="M196 26h74v210h-74z" opacity=".5"/><path fill="#3f8457" d="M2 16h276v14H2z"/>
+          <g class="up"><path d="M36 42h42v36H36zM119 42h42v36h-42zM202 42h42v36h-42z"/></g>
+          <path fill="#cfe9d6" d="M14 90h252l8 26H6z"/><path fill="#a4cfb0" d="M6 112h268v6H6z"/>
+          <path class="glass" d="M26 126h150v90H26z"/><path class="glass" d="M200 126h52v110h-52z"/>
+          <g><path fill="#7a2459" d="M42 202h60v14H42z"/><path fill="#1d3a8a" d="M48 188h50v14H48z"/><path fill="#a8401f" d="M44 174h52v14H44z"/><path fill="#fff" d="M96 177h4v8h-4zM98 191h4v8h-4zM102 205h4v8h-4z"/></g>
+          <path fill="#174427" d="M134 204h12v6h14v6h-40v-6h14z"/><circle cx="140" cy="178" r="25" fill="#2a86b8"/><path fill="#5bb06f" d="M126 160c10-6 16 0 12 8s-12 6-16 14c-6-6-4-16 4-22zM146 178c8-4 14 0 16 6-2 8-8 14-14 16-4-8-8-14-2-22z"/>
+          <circle cx="242" cy="184" r="3" fill="#0c2a17"/>
+        </svg><span>Tutor</span>
+      </button>
+    </div>
   </div>
+
+  <main>
+    <section class="wrap how" id="how">
+      <div class="words"><h2 id="story">Tuesday night at the hair salon</h2><p id="told"></p></div>
+      <div class="demo">
+        <div class="phone" id="phone" role="img" aria-label="An example chat with a customer"></div>
+        <div class="book" id="book" role="img" aria-label="The booking appears in the owner's appointment book"></div>
+      </div>
+    </section>
+
+    <section class="handles" id="handles"><div class="wrap">
+      <h2>What happens when a customer…</h2>
+      <dl id="cases"></dl>
+    </div></section>
+
+    <section class="wrap facts">
+      <div><h2>It only knows what you tell it</h2>
+        <p>Type in your hours, prices and answers, or upload the files you already have. If the answer is not there, it says so and asks you.</p>
+        <ul class="ticks" id="feeds"></ul></div>
+      <div><h2>You stay in charge</h2>
+        <p>Read every chat, step in at any time, and see exactly what the AI was given to read before each reply.</p>
+        <ul class="ticks" id="controls"></ul></div>
+    </section>
+
+    <section class="wrap prices" id="prices" hidden><h2>Prices</h2><div class="tiles" id="plans"></div></section>
+
+    <section class="last"><div class="wrap">
+      <h2>Your desk can be ready tonight</h2>
+      <p>Start from an example business and change the details. You can try it without connecting anything.</p>
+      <button class="bell big" data-join type="button">Create your desk</button>
+    </div></section>
+  </main>
+  <footer class="wrap foot"><span class="brand"><img src="/static/bell.svg" width="26" height="26" alt="">Front Desk</span><small>Customers are always told they are talking to an AI.</small></footer>
   <div id="toast" role="status"></div>
   <script type="module" src="/static/index.js"></script>
 </body>
