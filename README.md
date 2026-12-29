@@ -89,7 +89,7 @@ To score the AI on 54 made-up customers:
 python -m evals.run
 ```
 
-That uses demo mode and is free. Demo mode gets 52 of 54, because it cannot follow times said in words. To score a real model, which costs money (about 5 cents with the small model below):
+That uses demo mode and is free. Demo mode gets 54 of 54 too, but only because its rules were written with these customers in mind. Real people say things that no rule expects, and that is what the AI is for. To score a real model, which costs money (about 5 cents with the small model below):
 
 ```bash
 AI_KEY=your-key python -m evals.run --provider openrouter --model anthropic/claude-haiku-5.5

@@ -22,9 +22,10 @@
     <footer class="in">
       <div class="ideas" id="ideas"></div>
       <div class="oncall" id="oncall" hidden>
-        <div class="bell" aria-hidden="true"><svg class="icon"><use href="/static/icons.svg#desk-bell"/></svg></div>
+        <button class="bell" id="bell" type="button" aria-label="Stop talking and listen to me"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#desk-bell"/></svg></button>
         <p id="callstate" role="status"></p>
         <button id="hangup" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#phone-off"/></svg>End call</button>
+        <small id="callnote" hidden>Demo call: simple rules and your browser's own voice, no AI yet.</small>
       </div>
       <form id="form">
         <input id="text" aria-label="Your message" placeholder="Type a message" maxlength="2000" autocomplete="off" required>

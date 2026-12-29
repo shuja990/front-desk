@@ -35,8 +35,9 @@ footer { padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px)); disp
 @keyframes hop { 30% { transform: translateY(-4px); } 60% { transform: none; } }
 .oncall { display: grid; justify-items: center; gap: 16px; padding: 34px 18px 24px; background: var(--brand); color: #fff; border-radius: 24px; text-align: center; }
 .oncall p { font: 600 1.25rem/1.2 var(--head); }
-.oncall .bell { width: 84px; height: 84px; border-radius: 50%; background: var(--bell); display: grid; place-items: center; color: #083a3f; }
+.oncall .bell { padding: 0; width: 84px; height: 84px; border-radius: 50%; background: var(--bell); display: grid; place-items: center; color: #083a3f; }
 .oncall .bell .icon { width: 46px; height: 46px; }
+.oncall small { color: inherit; opacity: 0.85; }
 .oncall button { background: #fff; color: #a32620; border: 0; }
 .oncall .bell { transform: scale(calc(1 + var(--level, 0) * 0.22)); transition: transform 0.08s; }
 .oncall.listening .bell { animation: ring 1.6s infinite; }

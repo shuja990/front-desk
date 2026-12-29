@@ -22,6 +22,7 @@ export function natural({ hear, send, address, state, level, over }) {
   let mode = "", live = true;
   let floor = 0.01, loudFor = 0, quietFor = 0, talking = false, since = 0, last = 0;
   let hush = null;   // stops what is being said
+  let later = [];    // replies that arrived while we were busy
 
   function record() {
     if (recorder && recorder.state !== "inactive") {
@@ -104,10 +105,10 @@ export function natural({ hear, send, address, state, level, over }) {
     if (!words) return speak([]);
     let filler = null;
     const slow = setTimeout(() => { filler = play("checking").catch(() => {}); }, 3200);
-    const replies = await send(words);
+    const replies = await send(words) ?? [];
     clearTimeout(slow);
     await filler;
-    if (live) await speak(replies.map((r) => r.id));
+    if (live) await speak([...replies, ...later.splice(0)].map((r) => r.id));
   }
 
   function stop(reason) {
@@ -138,47 +139,171 @@ export function natural({ hear, send, address, state, level, over }) {
       speak(["hello"]).catch((error) => stop(error));
     },
     /** Something new arrived without the customer asking, such as a reply from the team. */
-    tell(replies) { if (mode === "listening" && !talking) speak(replies.map((r) => r.id)).catch((error) => stop(error)); },
+    tell(replies) {
+      later.push(...replies);
+      if (mode === "listening" && !talking) speak(later.splice(0).map((r) => r.id)).catch((error) => stop(error));
+    },
+    skip() {
+      if (mode !== "speaking") return;
+      hush?.();
+      to("listening");
+      record();
+    },
   };
 }
 
+/** The same words, written so that they sound right. "16:15" becomes "4:15 PM", and "PMT74J" becomes "P, M, T, 7, 4, J". */
+export function speakable(text, language = navigator.language) {
+  const english = language.startsWith("en");
+  return text
+    .replace(/https?:\/\/(www\.)?/g, "").replace(/[*_#`|]+/g, " ")
+    .replace(/\b[A-Z0-9]{6}\b/g, (code) => (/^\d+$/.test(code) ? code : [...code].join(", ")))
+    .replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g, (all, hour, minute) => (!english ? all.replace(/^0(\d)/, "$1")
+      : `${hour % 12 || 12}${minute === "00" ? "" : `:${minute}`} ${hour < 12 ? "AM" : "PM"}`))
+    .replace(/\s+/g, " ").trim();
+}
+
+/** Browsers cut off a long text after about 15 seconds, so it is read in short pieces. */
+export function pieces(text) {
+  const parts = [];
+  for (const sentence of text.match(/[^.!?]+(?:[.!?]+(?!\s|$)[^.!?]+)*[.!?]*/g) ?? []) {
+    let part = "";
+    for (const word of sentence.trim().split(" ")) {
+      if (part && part.length + word.length > 160) { parts.push(part); part = ""; }
+      part += (part && " ") + word;
+    }
+    if (part) parts.push(part);
+  }
+  return parts;
+}
+
+function bestVoice() {
+  const same = speechSynthesis.getVoices().filter((v) => v.lang.replace("_", "-").slice(0, 2) === navigator.language.slice(0, 2));
+  const score = (v) => (/natural|premium|enhanced|siri/i.test(v.name) ? 4 : /google/i.test(v.name) ? 2 : 0)
+    + (v.lang.replace("_", "-") === navigator.language ? 1 : 0);
+  return same.sort((a, b) => score(b) - score(a))[0];
+}
+if (canBuiltIn) speechSynthesis.getVoices();   // some browsers only load the list once it is asked for
+
+// Android repeats itself when it listens without a break.
+const LONG_LISTEN = !/android/i.test(navigator.userAgent);
+const NUDGE = 20_000;       // after this much quiet, ask if they are still there
+
 export function builtIn({ send, state, over, hello }) {
-  let live = true, ear;
+  let live = true, mode = "", ear = null, later = [];
+  let hush = null;          // stops what is being said
+  let quietSince = 0, nudged = false, troubles = 0, restart;
+
   function listen() {
     if (!live) return;
+    mode = "listening";
     state("listening");
-    ear = new Recognition();
-    ear.lang = navigator.language;
-    let heard = "";
-    ear.onresult = (event) => { heard = event.results[0][0].transcript; };
-    ear.onerror = (event) => {
+    const mine = ear = new Recognition();
+    mine.lang = navigator.language;
+    mine.interimResults = true;
+    mine.continuous = LONG_LISTEN;
+    let heard = "", pause, closed = false, quiet;
+    const close = () => {
+      if (closed) return false;
+      closed = true;
+      clearTimeout(pause);
+      clearTimeout(quiet);
+      if (ear === mine) ear = null;
+      return live;
+    };
+    const finish = () => {
+      if (!close()) return;
+      try { mine.abort(); } catch { /* it had stopped already */ }
+      if (heard) return void turn(heard).catch((error) => stop(error));
+      if (later.length) return void say("");
+      if (performance.now() - quietSince > GIVE_UP) return stop("quiet");
+      if (!nudged && performance.now() - quietSince > NUDGE) {
+        nudged = true;
+        return void say("Are you still there?");
+      }
+      restart = setTimeout(listen, 300);
+    };
+    mine.finish = finish;
+    mine.onresult = (event) => {
+      heard = [...event.results].map((r) => r[0].transcript.trim()).filter(Boolean).join(" ");
+      if (!heard || closed) return;
+      troubles = 0;
+      state("listening", heard);
+      clearTimeout(pause);
+      // People stop for breath in the middle of a phone number.
+      const digits = heard.replace(/\D/g, "").length, counting = /\d\W*$/.test(heard) && digits > 2 && digits < 10;
+      pause = setTimeout(finish, counting ? 2600 : 1300);
+    };
+    mine.onerror = (event) => {
       if (["not-allowed", "service-not-allowed"].includes(event.error)) stop(new DOMException("", "NotAllowedError"));
-      else if (["network", "audio-capture"].includes(event.error)) stop(new Error("Your browser could not listen."));
+      else if (event.error === "audio-capture") stop(new DOMException("", "NotFoundError"));
+      else if (event.error === "network" && ++troubles > 2) {
+        stop(new Error("This browser cannot turn speech into text. Chrome, Edge and Safari can."));
+      }
     };
-    ear.onend = async () => {
-      if (!live) return;
-      if (!heard) return void setTimeout(listen, 300);
-      state("thinking");
-      const replies = await send(heard);
-      say(replies.map((r) => r.text).join(" "));
-    };
-    ear.start();
+    mine.onend = finish;
+    // Some browsers go quiet without saying that they stopped.
+    quiet = setTimeout(() => { if (!heard) finish(); }, NUDGE + 1000);
+    try { mine.start(); } catch { finish(); }
   }
-  function say(text) {
-    if (!live) return;
-    if (!text) return listen();
-    state("speaking");
+
+  async function turn(words) {
+    mode = "thinking";
+    state("thinking");
+    const replies = await send(words);
+    await say(replies ? replies.map((r) => r.text).join(" ") : "Sorry, something went wrong. Please say that again.");
+  }
+
+  /** One piece at a time. A browser sometimes forgets to say that it has finished, so there is a time limit too. */
+  const speak = (text) => new Promise((done) => {
     const voice = new SpeechSynthesisUtterance(text);
+    const end = (whole) => { clearTimeout(limit); hush = null; done(whole); };
+    const limit = setTimeout(() => { speechSynthesis.cancel(); end(true); }, 4000 + text.length * 120);
+    speak.now = voice;   // without this, Chrome can throw the voice away while it talks
     voice.lang = navigator.language;
-    voice.onend = voice.onerror = listen;
+    voice.voice = bestVoice() ?? null;
+    voice.onend = voice.onerror = () => end(true);
+    hush = () => { end(false); speechSynthesis.cancel(); };
     speechSynthesis.speak(voice);
+  });
+
+  async function say(text) {
+    if (!live) return;
+    const all = [text, ...later.map((r) => r.text)].filter(Boolean).join(" ");
+    later = [];
+    if (all) {
+      mode = "speaking";
+      state("speaking");
+      for (const piece of pieces(speakable(all))) if (!await speak(piece) || !live) break;
+    }
+    if (!live) return;
+    if (later.length) return say("");
+    if (text !== "Are you still there?") {
+      quietSince = performance.now();
+      nudged = false;
+    }
+    listen();
   }
+
   function stop(reason) {
     if (!live) return;
     live = false;
+    clearTimeout(restart);
     ear?.abort();
+    hush?.();
     speechSynthesis.cancel();
     if (reason) over(reason);
   }
-  return { stop: () => stop(), start: async () => say(hello), tell() {} };
+  return {
+    stop: () => stop(),
+    start() {
+      speechSynthesis.cancel();   // something left over from before would block us
+      return say(hello);
+    },
+    skip() { hush?.(); },
+    tell(replies) {
+      later.push(...replies);
+      if (mode === "listening") ear?.finish();
+    },
+  };
 }

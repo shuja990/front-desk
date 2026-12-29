@@ -96,7 +96,7 @@ async function send(text, spoken = false) {
   } catch (error) {
     dots.remove();
     toast(error.message);
-    return [];
+    return null;
   } finally {
     waiting = false;
   }
@@ -122,7 +122,7 @@ $("form").addEventListener("submit", (event) => {
 
 // Talking instead of typing. See talk.js.
 let call = null;
-const SAYS = { starting: "Connecting", listening: "Listening. Go ahead.", thinking: "Thinking", speaking: "Speaking" };
+const SAYS = { starting: "Connecting", listening: "Listening. Go ahead.", thinking: "Thinking", speaking: "Speaking. Tap the bell to cut in." };
 
 const how = (own) => ({
   hello: $("talk").querySelector(".say:not(.me)")?.textContent ?? "Hello, how can I help?",
@@ -135,9 +135,9 @@ const how = (own) => ({
   send: (words) => send(words, true),
   address: (what) => `${base}/chat/${chatId}/say/${what}`,
   level: (value) => $("oncall").style.setProperty("--level", value.toFixed(2)),
-  state: (name) => {
+  state: (name, heard) => {
     $("oncall").classList.toggle("listening", name === "listening");
-    $("callstate").textContent = own && name === "speaking" ? "Speaking. You can talk over me." : SAYS[name];
+    $("callstate").textContent = own && name === "speaking" ? "Speaking. You can talk over me." : heard ? `“${heard}”` : SAYS[name];
   },
   over: (reason) => {
     hangUp();
@@ -174,6 +174,7 @@ function hangUp() {
 
 $("call").addEventListener("click", () => { if (!call) ring(info.voice && canNatural); });
 $("hangup").addEventListener("click", hangUp);
+$("bell").addEventListener("click", () => call?.skip());
 // The website button tells us when its window is closed, so the microphone does not stay on.
 addEventListener("message", (event) => { if (event.source === parent && event.data === "frontdesk:closed") hangUp(); });
 
@@ -194,6 +195,7 @@ if (info) {
   }
   $("send").disabled = false;   // until now, pressing Enter would have reloaded the page and lost the words
   document.fonts.ready.then(down);
+  $("callnote").hidden = !info.demo;
   $("call").hidden = !((info.voice && canNatural) || canBuiltIn);
   $("note").replaceChildren("You are talking to an AI. It can make mistakes. ");
   if (info.remember) {
