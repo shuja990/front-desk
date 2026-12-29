@@ -22,7 +22,15 @@ _load_env_file()
 DATA_DIR = Path(os.environ.get("DATA_DIR") or ROOT / "data")
 
 # The address people use to reach this server. Phone and payment services call it back.
-PUBLIC_URL = (os.environ.get("PUBLIC_URL") or "http://localhost:8000").rstrip("/")
+# Railway and Render tell us the address they gave us, so it only has to be set for your own domain.
+_railway = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")
+PUBLIC_URL = (os.environ.get("PUBLIC_URL") or (_railway and f"https://{_railway}")
+              or os.environ.get("RENDER_EXTERNAL_URL") or "http://localhost:8000").rstrip("/")
+
+# Hosting companies pass visitors on, so every visitor seems to come from the host itself. This names the
+# header that holds the visitor's real address. Only set one that your host always overwrites, because
+# otherwise a visitor could write anything there and get around the limits.
+VISITOR_HEADER = os.environ.get("VISITOR_HEADER") or ("x-real-ip" if _railway else "")
 
 # Owners can type web addresses (MCP servers, calendars, databases). On a shared server
 # they must not be able to reach private machines, so this stays off unless you self host.

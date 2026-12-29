@@ -116,14 +116,30 @@ the rules were changed after seeing the mistakes, and answers vary from run to r
 
 ## Put it online
 
-1. Host it somewhere that keeps its disk, using the `Dockerfile`. Mount a disk at `/data`.
+It needs a host that keeps files on a disk. Vercel and similar hosts do not.
+
+**The easy way, on [Railway](https://railway.com).** It has a free plan that needs no card. On that plan the
+app sleeps when nobody uses it: the next visitor waits a few seconds, and reminders only go out while it is awake.
+
+1. Sign in with GitHub, and make a new project from this repository.
+2. Add a volume to the service, with the mount path `/data`.
+3. Under Variables, set `RAILWAY_RUN_UID` to `0` (so the app may write to the volume), and set `APP_SECRET`.
+   `.env.example` shows how to make one.
+4. Under Settings, Networking, generate a domain. The app finds its own address from there.
+
+**Anywhere else:**
+
+1. Use the `Dockerfile`, and mount a disk at `/data`.
 2. Set `PUBLIC_URL` to your https address, and set `APP_SECRET`. See `.env.example`.
-3. Set `SMTP_HOST` and the lines under it (Gmail, Resend or any mail server; Resend needs
+
+**Before strangers use it, on any host:**
+
+1. Set `SMTP_HOST` and the lines under it (Gmail, Resend or any mail server; Resend needs
    your own domain to reach other people), so the server can email "confirm your email" and "new
    password" links. Until an owner confirms, they cannot connect email or a phone number.
-4. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips` set to the proxy's
-   address. Otherwise all visitors share one rate limit.
-5. For Stripe, send these events to `/stripe/webhook`: `checkout.session.completed`,
+2. If your host passes visitors on through a proxy, set `VISITOR_HEADER` to the header where it puts the
+   visitor's address. Otherwise all visitors share one rate limit.
+3. For Stripe, send these events to `/stripe/webhook`: `checkout.session.completed`,
    `customer.subscription.updated` and `customer.subscription.deleted`. Set the prices in Stripe to
    match `billing.py`.
 

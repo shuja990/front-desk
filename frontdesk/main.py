@@ -121,6 +121,13 @@ async def explain(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": str(error)}, 400)
 
 
+@app.get("/health")
+def health() -> dict[str, bool]:
+    """For the hosting company, to see that the app is up and can read its disk."""
+    db.one("SELECT 1 AS up")
+    return {"ok": True}
+
+
 # Accounts
 
 def owner(request: Request) -> dict[str, Any]:
@@ -144,7 +151,8 @@ ConfirmedOwner = Annotated[dict[str, Any], Depends(confirmed_owner)]
 
 
 def limit(request: Request, name: str, most: int, seconds: int) -> None:
-    who = request.client.host if request.client else "?"
+    who = (config.VISITOR_HEADER and request.headers.get(config.VISITOR_HEADER)) \
+        or (request.client.host if request.client else "?")
     if security.too_many(f"{name}:{who}", most, seconds):
         raise HTTPException(429, "Too many tries. Please wait a few minutes.")
 

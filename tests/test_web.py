@@ -218,3 +218,18 @@ def test_ways_to_share_the_chat(owner):
     assert "made-up website" in owner.get("/try/bright-dental").text
     assert owner.get("/try/nobody").status_code == owner.get("/c/nobody/qr.svg").status_code == 404
     assert owner.get("/api/me").json()["links"]["sms"] == ""   # texting is off
+
+
+def test_visitors_behind_a_host_do_not_share_one_limit(owner, monkeypatch):
+    def tries(visitor):
+        form = {"email": "nobody@example.com", "password": "wrong-password"}
+        return [owner.post("/api/login", json=form, headers={"x-real-ip": visitor}).status_code for _ in range(21)]
+    monkeypatch.setattr(config, "VISITOR_HEADER", "x-real-ip")
+    assert tries("203.0.113.1")[-1] == 429
+    assert tries("203.0.113.2")[0] == 400
+    monkeypatch.setattr(config, "VISITOR_HEADER", "")   # not behind a host: the header proves nothing
+    assert tries("203.0.113.3")[-1] == tries("203.0.113.4")[0] == 429
+
+
+def test_the_host_can_see_that_it_is_up(owner):
+    assert owner.get("/health").json() == {"ok": True}

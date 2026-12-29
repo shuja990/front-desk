@@ -6,7 +6,7 @@ COPY . .
 RUN useradd app && mkdir /data && chown app /data
 USER app
 ENV DATA_DIR=/data PYDANTIC_AI_NO_BANNER=1
-VOLUME /data
 EXPOSE 8000
+# Keep /data on a disk that lasts. Everything the app remembers is there.
 # One worker on purpose: chat locks and rate limits live in memory.
-CMD ["uvicorn", "frontdesk.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec uvicorn frontdesk.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
