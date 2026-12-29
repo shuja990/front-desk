@@ -233,3 +233,8 @@ def test_visitors_behind_a_host_do_not_share_one_limit(owner, monkeypatch):
 
 def test_the_host_can_see_that_it_is_up(owner):
     assert owner.get("/health").json() == {"ok": True}
+
+
+def test_a_message_typed_before_the_chat_is_ready_is_not_lost(owner):
+    """A form that can be sent before its script has loaded reloads the page. Slow connections showed this."""
+    assert 'id="send" aria-label="Send" disabled' in owner.get("/c/bright-dental").text

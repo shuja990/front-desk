@@ -126,6 +126,7 @@ app sleeps when nobody uses it: the next visitor waits a few seconds, and remind
 3. Under Variables, set `RAILWAY_RUN_UID` to `0` (so the app may write to the volume), and set `APP_SECRET`.
    `.env.example` shows how to make one.
 4. Under Settings, Networking, generate a domain. The app finds its own address from there.
+5. Under Settings, Deploy, set the healthcheck path to `/health`, so an update only goes live once it works.
 
 **Anywhere else:**
 

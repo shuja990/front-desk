@@ -8,6 +8,8 @@
   <link rel="icon" href="/static/bell.svg">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/chat.css">
+  <link rel="modulepreload" href="/static/ui.js">
+  <link rel="modulepreload" href="/static/talk.js">
 </head>
 <body>
   <div class="chat">
@@ -26,7 +28,7 @@
       </div>
       <form id="form">
         <input id="text" aria-label="Your message" placeholder="Type a message" maxlength="2000" autocomplete="off" required>
-        <button class="main square" aria-label="Send"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#send"/></svg></button>
+        <button class="main square" id="send" aria-label="Send" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#send"/></svg></button>
       </form>
       <small id="note"></small>
     </footer>

@@ -192,6 +192,7 @@ if (info) {
     $("ideas").replaceChildren(...["What are your hours?", "What do you offer?", "I'd like to talk to a person"].map((text) =>
       h("button", { type: "button", onclick: () => send(text) }, text)));
   }
+  $("send").disabled = false;   // until now, pressing Enter would have reloaded the page and lost the words
   document.fonts.ready.then(down);
   $("call").hidden = !((info.voice && canNatural) || canBuiltIn);
   $("note").replaceChildren("You are talking to an AI. It can make mistakes. ");
